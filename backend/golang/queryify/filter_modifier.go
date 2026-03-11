@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"trade/app/pkg/sfqb"
+	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/sfqb"
 )
 
 const length = 2

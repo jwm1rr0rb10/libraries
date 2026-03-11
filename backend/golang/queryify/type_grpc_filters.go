@@ -3,8 +3,8 @@ package queryify
 import (
 	"errors"
 
-	"trade/app/pkg/sfqb"
-	"trade/app/pkg/sfqb/sfqb_rqp"
+	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/sfqb"
+	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/sfqb/sfqb_rqp"
 )
 
 const (
