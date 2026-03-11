@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"trade/app/pkg/metrics"
+	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/metrics"
 )
 
 const (

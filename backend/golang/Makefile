@@ -1,4 +1,4 @@
-NAMES = errors core tracing logging metrics pprof
+NAMES = errors core tracing logging metrics pprof postgresql redis sfqb
 
 SHELL := /bin/bash
 

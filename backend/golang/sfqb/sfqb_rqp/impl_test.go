@@ -6,7 +6,7 @@ import (
 	"github.com/Masterminds/squirrel"
 	"github.com/stretchr/testify/assert"
 
-	"trade/app/pkg/sfqb"
+	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/sfqb"
 )
 
 func TestReplaceFilterValue(t *testing.T) {
