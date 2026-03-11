@@ -1,4 +1,4 @@
-NAMES = errors core tracing logging metrics pprof postgresql redis sfqb queryify
+NAMES = errors core tracing logging metrics pprof postgresql redis sfqb queryify apperror nats
 
 SHELL := /bin/bash
 
