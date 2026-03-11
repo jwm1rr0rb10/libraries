@@ -1,4 +1,4 @@
-NAMES = errors core
+NAMES = errors core tracing logging
 
 SHELL := /bin/bash
 
