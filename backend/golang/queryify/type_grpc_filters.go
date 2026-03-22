@@ -3,6 +3,7 @@ package queryify
 import (
 	"errors"
 
+	gRPCCommon "github.com/ogamor69wm1rr0rb/contracts/gen/go/common/filter/v1"
 	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/sfqb"
 	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/sfqb/sfqb_rqp"
 )
@@ -13,22 +14,22 @@ const (
 
 var ErrSearchMinSymbols = errors.New("not enough search symbols")
 
-//type Paginator interface {
-//	GetPagination() *gRPCCommon.Pagination
-//}
+type Paginator interface {
+	GetPagination() *gRPCCommon.Pagination
+}
 
 type Searcher interface {
 	GetSearch() string
 }
 
-//type Sorter interface {
-//	GetSort() *gRPCCommon.Sort
-//}
+type Sorter interface {
+	GetSort() *gRPCCommon.Sort
+}
 
 type FiltersConfig struct {
-	//paginator Paginator
-	searcher Searcher
-	//sorter    Sorter
+	paginator Paginator
+	searcher  Searcher
+	sorter    Sorter
 
 	searchFields     []string
 	minSearchSymbols int // this number from Policy
@@ -46,14 +47,14 @@ func WithMinSearchSymbols(val int) FiltersOption {
 	}
 }
 
-//// WithPaginator sets the paginator and limits for FiltersConfig.
-//func WithPaginator(p Paginator, defaultLimit, maxLimit int) FiltersOption {
-//	return func(f *FiltersConfig) {
-//		f.paginator = p
-//		f.defaultLimit = defaultLimit
-//		f.maxLimit = maxLimit
-//	}
-//}
+// WithPaginator sets the paginator and limits for FiltersConfig.
+func WithPaginator(p Paginator, defaultLimit, maxLimit int) FiltersOption {
+	return func(f *FiltersConfig) {
+		f.paginator = p
+		f.defaultLimit = defaultLimit
+		f.maxLimit = maxLimit
+	}
+}
 
 // WithSearcher sets the searcher for FiltersConfig.
 func WithSearcher(s Searcher) FiltersOption {
@@ -62,12 +63,12 @@ func WithSearcher(s Searcher) FiltersOption {
 	}
 }
 
-//// WithSorter sets the sorter for FiltersConfig.
-//func WithSorter(s Sorter) FiltersOption {
-//	return func(f *FiltersConfig) {
-//		f.sorter = s
-//	}
-//}
+// WithSorter sets the sorter for FiltersConfig.
+func WithSorter(s Sorter) FiltersOption {
+	return func(f *FiltersConfig) {
+		f.sorter = s
+	}
+}
 
 // WithSearchFields sets the search fields for FiltersConfig.
 func WithSearchFields(val []string) FiltersOption {
@@ -88,10 +89,10 @@ func NewFilters(options ...FiltersOption) (sfqb.SFQB, error) {
 
 	filters := sfqb_rqp.New()
 
-	//if config.paginator != nil && config.paginator.GetPagination() != nil {
-	//	filters.SetLimit(int(config.paginator.GetPagination().GetLimit()))
-	//	filters.SetOffset(int(config.paginator.GetPagination().GetOffset()))
-	//}
+	if config.paginator != nil && config.paginator.GetPagination() != nil {
+		filters.SetLimit(int(config.paginator.GetPagination().GetLimit()))
+		filters.SetOffset(int(config.paginator.GetPagination().GetOffset()))
+	}
 
 	if filters.Limit() == 0 {
 		filters.SetLimit(config.defaultLimit)
@@ -101,9 +102,9 @@ func NewFilters(options ...FiltersOption) (sfqb.SFQB, error) {
 		filters.SetLimit(config.maxLimit)
 	}
 
-	//if config.sorter != nil && config.sorter.GetSort() != nil {
-	//	filters.AddSortBy(config.sorter.GetSort().GetField(), config.sorter.GetSort().GetDesc())
-	//}
+	if config.sorter != nil && config.sorter.GetSort() != nil {
+		filters.AddSortBy(config.sorter.GetSort().GetField(), config.sorter.GetSort().GetDesc())
+	}
 
 	if config.searcher != nil && config.searchFields != nil && config.searcher.GetSearch() != "" {
 		if len(config.searcher.GetSearch()) < config.minSearchSymbols {
