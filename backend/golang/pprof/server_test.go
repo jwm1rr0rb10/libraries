@@ -8,52 +8,56 @@ import (
 	"time"
 )
 
-func TestServerInitialization(t *testing.T) {
-	cfg := Config{
-		Host:              "localhost",
-		Port:              8080,
-		ReadHeaderTimeout: 5 * time.Second,
-	}
+func TestNewServer(t *testing.T) {
+	cfg := NewConfig("localhost", 8080, 5*time.Second)
 	server := NewServer(cfg)
 
 	if server.address != "localhost:8080" {
-		t.Errorf("Expected address to be 'localhost:8080', got '%s'", server.address)
+		t.Errorf("expected address 'localhost:8080', got '%s'", server.address)
 	}
-
 	if server.readHeaderTimeout != 5*time.Second {
-		t.Errorf("Expected readHeaderTimeout to be 5s, got '%s'", server.readHeaderTimeout)
+		t.Errorf("expected ReadHeaderTimeout 5s, got %v", server.readHeaderTimeout)
 	}
 }
 
-func TestPprofHandlers(t *testing.T) {
-	server := NewServer(Config{Host: "localhost", Port: 8080, ReadHeaderTimeout: 5 * time.Second})
-	go func() {
-		server.Run(context.Background())
-	}()
+func TestRegister(t *testing.T) {
+	mux := http.NewServeMux()
+	Register(mux)
 
-	defer server.Close()
-
-	time.Sleep(1 * time.Second)
-
-	// List of endpoints to test
 	endpoints := []string{
-		pprofURL, cmdlineURL, symbolURL, traceURL,
-		goroutineURL, heapURL, threadcreateURL, blockURL,
+		pprofURL, cmdlineURL, profileURL, symbolURL, traceURL,
+		goroutineURL, heapURL, allocsURL, threadcreateURL, blockURL, mutexURL,
 	}
 
 	for _, endpoint := range endpoints {
-		t.Log("Testing endpoint: " + endpoint)
-		resp, err := http.NewRequest("GET", endpoint, nil)
-		if err != nil {
-			t.Fatalf("Failed to NewRequest %s: %v", endpoint, err)
-		}
+		t.Run(endpoint, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, endpoint, nil)
+			rr := httptest.NewRecorder()
 
-		rr := httptest.NewRecorder()
+			mux.ServeHTTP(rr, req)
 
-		server.httpServer.Handler.ServeHTTP(rr, resp)
+			if rr.Code != http.StatusOK {
+				t.Errorf("expected status 200 for %s, got %d", endpoint, rr.Code)
+			}
+		})
+	}
+}
 
-		if status := rr.Code; status != http.StatusOK {
-			t.Errorf("handler returned wrong status code: got %v want %v", status, http.StatusOK)
-		}
+func TestRunAndShutdown(t *testing.T) {
+	cfg := NewConfig("127.0.0.1", 0, 0) // triggers defaults
+	server := NewServer(cfg)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	errCh := make(chan error, 1)
+
+	go func() {
+		errCh <- server.Run(ctx)
+	}()
+
+	time.Sleep(100 * time.Millisecond) // give server time to start
+	cancel()                           // trigger graceful shutdown
+
+	if err := <-errCh; err != context.Canceled {
+		t.Errorf("expected context.Canceled, got %v", err)
 	}
 }
