@@ -1,7 +1,6 @@
 package metrics
 
 import (
-	"errors"
 	"fmt"
 	"time"
 )
@@ -12,11 +11,6 @@ const (
 	defaultReadTimeout       = 10 * time.Second
 	defaultWriteTimeout      = 10 * time.Second
 	defaultReadHeaderTimeout = 5 * time.Second
-)
-
-var (
-	ErrEmptyHost = errors.New("host cannot be empty")
-	ErrZeroPort  = errors.New("port cannot be zero")
 )
 
 // Config defines the metrics server configuration.
