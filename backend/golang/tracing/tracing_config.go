@@ -1,6 +1,8 @@
 package tracing
 
-import "errors"
+import (
+	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/errors"
+)
 
 var (
 	ErrHostIsEmpty = errors.New("host cannot be empty")

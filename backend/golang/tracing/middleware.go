@@ -10,93 +10,56 @@ import (
 	"google.golang.org/grpc"
 )
 
-type traceHandlers struct {
-	mu   sync.RWMutex
-	data map[string]http.Handler
-}
+// instrumentedHandlers caches the wrapped otelhttp handlers per unique "METHOD /path".
+var instrumentedHandlers sync.Map
 
-func (h *traceHandlers) Get(path string) (http.Handler, bool) {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	return h.data[path], h.data[path] != nil
-}
-
-func (h *traceHandlers) Set(path string, handler http.Handler) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.data[path] = handler
-}
-
-// Middleware provides OpenTelemetry tracing for HTTP and gRPC.
+// Middleware adds OpenTelemetry tracing to HTTP handlers.
+// Span name = "METHOD /path". Handler is cached for performance.
 func Middleware(next http.Handler) http.Handler {
-	pathHandlers := &traceHandlers{data: make(map[string]http.Handler)}
-
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var uri string
-		if r.URL != nil {
-			uri = r.URL.Path
-		} else {
+		uri := r.URL.Path
+		if uri == "" {
 			uri = r.RequestURI
 		}
-		pathKey := r.Method + " " + uri
+		operation := r.Method + " " + uri
 
-		// Check existing handler
-		if h, ok := pathHandlers.Get(pathKey); ok {
-			h.ServeHTTP(w, r)
+		if h, ok := instrumentedHandlers.Load(operation); ok {
+			h.(http.Handler).ServeHTTP(w, r)
 			return
 		}
 
-		// Create new handler
-		newHandler := otelhttp.NewHandler(
+		h := otelhttp.NewHandler(
 			next,
-			pathKey,
+			operation,
 			otelhttp.WithPropagators(otel.GetTextMapPropagator()),
 		)
-		pathHandlers.Set(pathKey, newHandler)
-		newHandler.ServeHTTP(w, r)
+
+		instrumentedHandlers.Store(operation, h)
+		h.ServeHTTP(w, r)
 	})
 }
 
-// --- gRPC Interceptors ---
+// ====================== gRPC Tracing (new StatsHandler API) ======================
 
-// WithAllTracing returns gRPC server options with tracing.
+// WithServerTracing return option for gRPC-server with full OpenTelemetry tracing.
+func WithServerTracing() grpc.ServerOption {
+	return grpc.StatsHandler(
+		otelgrpc.NewServerHandler(
+			otelgrpc.WithPropagators(otel.GetTextMapPropagator()),
+		),
+	)
+}
+
+// WithClientTracing return option for gRPC-клиента with full OpenTelemetry tracing.
+func WithClientTracing() grpc.DialOption {
+	return grpc.WithStatsHandler(
+		otelgrpc.NewClientHandler(
+			otelgrpc.WithPropagators(otel.GetTextMapPropagator()),
+		),
+	)
+}
+
+// WithAllTracing — useful func for server(using recommendation).
 func WithAllTracing() []grpc.ServerOption {
-	return []grpc.ServerOption{
-		UnaryServerInterceptor(),
-		StreamServerInterceptor(),
-	}
-}
-
-func UnaryServerInterceptor() grpc.ServerOption {
-	return grpc.UnaryInterceptor(
-		otelgrpc.UnaryServerInterceptor(
-			otelgrpc.WithPropagators(otel.GetTextMapPropagator()),
-		),
-	)
-}
-
-func StreamServerInterceptor() grpc.ServerOption {
-	return grpc.StreamInterceptor(
-		otelgrpc.StreamServerInterceptor(
-			otelgrpc.WithPropagators(otel.GetTextMapPropagator()),
-		),
-	)
-}
-
-// Client-side interceptors
-
-func WithUnaryInterceptor() grpc.DialOption {
-	return grpc.WithUnaryInterceptor(
-		otelgrpc.UnaryClientInterceptor(
-			otelgrpc.WithPropagators(otel.GetTextMapPropagator()),
-		),
-	)
-}
-
-func WithStreamInterceptor() grpc.DialOption {
-	return grpc.WithStreamInterceptor(
-		otelgrpc.StreamClientInterceptor(
-			otelgrpc.WithPropagators(otel.GetTextMapPropagator()),
-		),
-	)
+	return []grpc.ServerOption{WithServerTracing()}
 }

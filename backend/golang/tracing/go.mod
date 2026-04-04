@@ -1,9 +1,10 @@
 module github.com/ogamor69wm1rr0rb/libraries/backend/golang/tracing
 
-go 1.25.0
+go 1.25.4
 
 require (
 	github.com/iancoleman/strcase v0.3.0
+	github.com/ogamor69wm1rr0rb/libraries/backend/golang/errors v0.0.0-20260404202213-8491387896c2
 	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.67.0
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.67.0
 	go.opentelemetry.io/otel v1.42.0
