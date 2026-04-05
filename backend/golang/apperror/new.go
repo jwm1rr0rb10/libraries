@@ -1,101 +1,69 @@
 package apperror
 
+// NewInternalError creates a new internal system error.
 func NewInternalError(systemCode string, options ...Option) *AppError {
-	return newAppError(
-		errInternalSystemCode,
-		systemCode,
-		options...,
-	)
+	return newAppError(errInternalSystemCode, systemCode, options...)
 }
 
+// NewBadRequestError creates a new bad request error.
 func NewBadRequestError(systemCode string, options ...Option) *AppError {
-	return newAppError(
-		errBadRequestCode,
-		systemCode,
-		options...,
-	)
+	return newAppError(errBadRequestCode, systemCode, options...)
 }
 
+// NewValidationError creates a new validation error.
 func NewValidationError(systemCode string, options ...Option) *AppError {
-	return newAppError(
-		errValidationCode,
-		systemCode,
-		options...,
-	)
+	return newAppError(errValidationCode, systemCode, options...)
 }
 
+// NewNotFoundError creates a new not-found error.
 func NewNotFoundError(systemCode string, options ...Option) *AppError {
-	return newAppError(
-		errNotFoundCode,
-		systemCode,
-		options...,
-	)
+	return newAppError(errNotFoundCode, systemCode, options...)
 }
 
+// NewUnauthorizedError creates a new unauthorized error.
 func NewUnauthorizedError(systemCode string, options ...Option) *AppError {
-	return newAppError(
-		errUnauthorizedCode,
-		systemCode,
-		options...,
-	)
+	return newAppError(errUnauthorizedCode, systemCode, options...)
 }
 
+// NewForbiddenError creates a new forbidden error.
 func NewForbiddenError(systemCode string, options ...Option) *AppError {
-	return newAppError(
-		errForbiddenCode,
-		systemCode,
-		options...,
-	)
+	return newAppError(errForbiddenCode, systemCode, options...)
 }
 
+// NewConditionFailedError creates a new precondition-failed error.
 func NewConditionFailedError(systemCode string, options ...Option) *AppError {
-	return newAppError(
-		errConditionFailedCode,
-		systemCode,
-		options...,
-	)
+	return newAppError(errConditionFailedCode, systemCode, options...)
 }
 
+// Option is a functional option for configuring an *AppError.
 type Option func(*AppError)
 
-// WithErr Option setter for Err.
+// WithErr wraps an underlying error.
 func WithErr(err error) Option {
-	return func(ae *AppError) {
-		ae.Err = err
-	}
+	return func(ae *AppError) { ae.Err = err }
 }
 
-// WithMessage Option setter for Message.
+// WithMessage sets the human-readable error message.
 func WithMessage(message string) Option {
-	return func(ae *AppError) {
-		ae.Message = message
-	}
+	return func(ae *AppError) { ae.Message = message }
 }
 
-// WithDomain Option setter for Domain.
+// WithDomain sets the error domain.
 func WithDomain(domain string) Option {
-	return func(ae *AppError) {
-		ae.Domain = domain
-	}
+	return func(ae *AppError) { ae.Domain = domain }
 }
 
-// WithCode Option setter for Code.
+// WithCode sets the application-specific numeric error code.
 func WithCode(code uint32) Option {
-	return func(ae *AppError) {
-		ae.Code = code
-	}
+	return func(ae *AppError) { ae.Code = code }
 }
 
-// WithFields Option setter for Fields.
-func WithFields(fields ErrorFields) Option { // Assuming 'ErrorFields' is a known type in your code
-	return func(ae *AppError) {
-		ae.Fields = fields
-	}
+// WithFields attaches field-level error details.
+func WithFields(fields ErrorFields) Option {
+	return func(ae *AppError) { ae.Fields = fields }
 }
 
-// WithTraceID Option setter for TraceID.
+// WithTraceID manually sets a trace ID.
 func WithTraceID(traceID string) Option {
-	return func(ae *AppError) {
-		ae.TraceID = traceID
-	}
+	return func(ae *AppError) { ae.TraceID = traceID }
 }

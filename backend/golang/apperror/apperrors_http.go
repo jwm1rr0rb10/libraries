@@ -1,35 +1,40 @@
 package apperror
 
-import (
-	"errors"
-)
+import "errors"
 
+// httperror is the interface used by FromError.
+type httperror interface {
+	HTTPError() *AppError
+}
+
+// FromError extracts *AppError from any error (direct or wrapped).
 func FromError(err error) (*AppError, bool) {
-	type httperror interface{ HTTPError() *AppError }
+	if err == nil {
+		return nil, false
+	}
 
 	if gs, ok := err.(httperror); ok {
-		httpError := gs.HTTPError()
-		if httpError == nil {
-			return nil, false
+		if httpErr := gs.HTTPError(); httpErr != nil {
+			return httpErr, true
 		}
-
-		return httpError, true
 	}
 
 	var gs httperror
 	if errors.As(err, &gs) {
-		httpError := gs.HTTPError()
-		if httpError == nil {
-			return nil, false
+		if httpErr := gs.HTTPError(); httpErr != nil {
+			return httpErr, true
 		}
-
-		return httpError, true
 	}
 
 	return nil, false
 }
 
+// HTTPError returns a copy of the AppError (implements httperror interface).
 func (e *AppError) HTTPError() *AppError {
+	if e == nil {
+		return nil
+	}
+
 	return newAppError(
 		e.Type,
 		e.SystemCode,
@@ -40,4 +45,9 @@ func (e *AppError) HTTPError() *AppError {
 		WithFields(e.Fields),
 		WithTraceID(e.TraceID),
 	)
+}
+
+// HTTPStatus returns the HTTP status code for this error.
+func (e *AppError) HTTPStatus() int {
+	return e.Type.HTTPStatus()
 }
