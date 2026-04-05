@@ -185,7 +185,7 @@ See `logger_test.go` for examples of testing both `NewLogger` and `Middleware`.
 3. **Enable** `WithDevMode(true)` in development / local environments
 4. **Keep** `WithAddSource(true)` in production (great for debugging)
 5. **Use structured attributes** instead of `fmt.Sprintf`
-6. **Let middleware handle request IDs and tracing** – don’t do it manually\
+6. **Let middleware handle request IDs and tracing** – don’t do it manually
 
 ---
 
