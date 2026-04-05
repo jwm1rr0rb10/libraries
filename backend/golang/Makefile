@@ -1,4 +1,4 @@
-NAMES = errors metrics pprof tracing
+NAMES = errors metrics pprof tracing logging
 
 SHELL := /bin/bash
 
