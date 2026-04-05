@@ -3,8 +3,9 @@ module github.com/ogamor69wm1rr0rb/libraries/backend/golang/logging
 go 1.25.0
 
 require (
+	github.com/ogamor69wm1rr0rb/libraries/backend/golang/tracing v0.0.0-20260311132052-60e72c69ec0e
 	go.opentelemetry.io/otel/trace v1.42.0
-	google.golang.org/grpc v1.79.2
+	google.golang.org/grpc v1.79.3
 )
 
 require (
@@ -16,7 +17,6 @@ require (
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.28.0 // indirect
 	github.com/iancoleman/strcase v0.3.0 // indirect
-	github.com/ogamor69wm1rr0rb/libraries/backend/golang/tracing v0.0.0-20260311132052-60e72c69ec0e // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.67.0 // indirect
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.67.0 // indirect

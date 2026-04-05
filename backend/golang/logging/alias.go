@@ -45,32 +45,26 @@ var (
 )
 
 // Float32Attr converts float32 to slog.Float64 attribute.
-// WARNING: May lose precision for values outside the ±3.4e38 range.
 func Float32Attr(key string, val float32) Attr {
 	return slog.Float64(key, float64(val))
 }
 
-// UInt32Attr converts uint32 to slog.Int attribute.
-// WARNING: May overflow for values > math.MaxInt32.
+// UInt32Attr is now safe.
 func UInt32Attr(key string, val uint32) Attr {
-	return slog.Int(key, int(val))
+	return slog.Uint64(key, uint64(val))
 }
 
-// Int32Attr converts int32 to slog.Int attribute.
-// Safe for all int32 values.
+// Int32Attr is unchanged.
 func Int32Attr(key string, val int32) Attr {
 	return slog.Int(key, int(val))
 }
 
-// TimeAttr formats time.Time to string attribute.
-func TimeAttr(key string, time time.Time) Attr {
-	return slog.String(key, time.String())
+// TimeAttr now uses slog.Time.
+func TimeAttr(key string, t time.Time) Attr {
+	return slog.Time(key, t)
 }
 
-// ErrAttr creates an error attribute. Handles nil errors.
+// ErrAttr uses slog.Any (modern standard, handles nil).
 func ErrAttr(err error) Attr {
-	if err == nil {
-		return slog.String("error", "error is nil")
-	}
-	return slog.String("error", err.Error())
+	return slog.Any("error", err)
 }
