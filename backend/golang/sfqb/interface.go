@@ -1,11 +1,13 @@
 package sfqb
 
 // Sqlizer represents a SQL condition builder.
+// It is typically implemented by libraries like squirrel.
 type Sqlizer interface {
 	ToSql() (string, []interface{}, error)
 }
 
 // SFQB defines the public API for the query builder.
+// It provides methods for filters, pagination, sorting, full-text search and SQL generation.
 type SFQB interface {
 	// Filters
 	AddFilter(...FilterField)
@@ -31,7 +33,7 @@ type SFQB interface {
 	Offset() int
 	Order() string
 
-	// Filters
+	// Filters management
 	RemoveFilter(...string)
 	GetFilter(string) (FilterField, error)
 	HasFilter(string) bool

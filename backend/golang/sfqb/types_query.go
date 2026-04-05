@@ -1,6 +1,7 @@
 package sfqb
 
 import (
+	"fmt"
 	"time"
 )
 
@@ -41,18 +42,17 @@ func (sf QuerySortFields) Repr() []interface{} {
 type FieldType string
 
 const (
-	StringField FieldType = "string" // String type (e.g., "John")
-	IntField    FieldType = "int"    // Integer type (e.g., 42)
-	BoolField   FieldType = "bool"   // Boolean type (e.g., true)
+	// StringField represents string query parameter type
+	StringField FieldType = "string"
+	// IntField represents integer query parameter type
+	IntField FieldType = "int"
+	// BoolField represents boolean query parameter type
+	BoolField FieldType = "bool"
 )
 
 // String returns the string representation of the FieldType.
 func (d FieldType) String() string {
-	switch d {
-	case StringField, IntField, BoolField:
-		return string(d)
-	}
-	return ""
+	return string(d)
 }
 
 // QuerySingleField represents a single-value query parameter configuration.
@@ -63,11 +63,15 @@ type QuerySingleField struct {
 	Required   bool                // If true, the parameter is mandatory
 }
 
+// DateFormat returns a validation function that checks if the value is a string
+// matching the given date format. Safe type assertion is used.
 func DateFormat(format string) QueryValidationFunc {
 	return func(value interface{}) error {
-		// Implement date format validation logic here
-		// For example, using the time.Parse function
-		_, err := time.Parse(format, value.(string))
+		str, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("expected string value for date, got %T", value)
+		}
+		_, err := time.Parse(format, str)
 		return err
 	}
 }
@@ -78,7 +82,7 @@ func NewDateQuerySingleField(name string, dType FieldType, format string) QueryS
 	return QuerySingleField{
 		DType:      dType,
 		Name:       name,
-		Validation: DateFormat(format), // Assume DateFormat is defined elsewhere
+		Validation: DateFormat(format),
 	}
 }
 

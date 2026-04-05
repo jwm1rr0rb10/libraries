@@ -5,25 +5,41 @@ type Method string
 
 // Supported operators.
 const (
-	EQ     Method = "EQ"     // =
-	NE     Method = "NE"     // !=
-	GT     Method = "GT"     // >
-	LT     Method = "LT"     // <
-	GTE    Method = "GTE"    // >=
-	LTE    Method = "LTE"    // <=
-	LIKE   Method = "LIKE"   // LIKE
-	ILIKE  Method = "ILIKE"  // ILIKE
-	NLIKE  Method = "NLIKE"  // NOT LIKE
-	NILIKE Method = "NILIKE" // NOT ILIKE
-	IS     Method = "IS"     // IS
-	NOT    Method = "NOT"    // IS NOT
-	IN     Method = "IN"     // IN (values)
-	NIN    Method = "NIN"    // NOT IN (values)
-	Range  Method = "RANGE"
-	raw    Method = "raw"
+	// EQ represents equality (=)
+	EQ Method = "EQ"
+	// NE represents not equal (!=)
+	NE Method = "NE"
+	// GT represents greater than (>)
+	GT Method = "GT"
+	// LT represents less than (<)
+	LT Method = "LT"
+	// GTE represents greater than or equal (>=)
+	GTE Method = "GTE"
+	// LTE represents less than or equal (<=)
+	LTE Method = "LTE"
+	// LIKE represents SQL LIKE operator
+	LIKE Method = "LIKE"
+	// ILIKE represents case-insensitive LIKE (PostgreSQL specific)
+	ILIKE Method = "ILIKE"
+	// NLIKE represents NOT LIKE
+	NLIKE Method = "NLIKE"
+	// NILIKE represents NOT ILIKE
+	NILIKE Method = "NILIKE"
+	// IS represents IS operator (for NULL, TRUE, etc.)
+	IS Method = "IS"
+	// NOT represents IS NOT operator
+	NOT Method = "NOT"
+	// IN represents IN (value list)
+	IN Method = "IN"
+	// NIN represents NOT IN (value list)
+	NIN Method = "NIN"
+	// Range represents range filter (between)
+	Range Method = "RANGE"
+	// raw is used internally for raw SQL conditions
+	raw Method = "raw"
 )
 
-// translateMethods maps Method to SQL symbols.
+// translateMethods maps Method to corresponding SQL operators.
 var translateMethods = map[Method]string{
 	EQ:     "=",
 	NE:     "!=",

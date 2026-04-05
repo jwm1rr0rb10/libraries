@@ -75,12 +75,15 @@ func NewParseURL(query url.Values, spec sfqb.QuerySpecification) (sfqb.SFQB, err
 	return res, nil
 }
 
-// --- Search Methods ---
+// SetSearch sets the full-text search configuration.
 func (r *SFQB) SetSearch(search sfqb.Search) { r.search = search }
-func (r *SFQB) HasSearch() bool              { return r.search != nil }
-func (r *SFQB) Search() sfqb.Search          { return r.search }
 
-// --- Custom WHERE ---
+// HasSearch returns true if a search term is configured.
+func (r *SFQB) HasSearch() bool { return r.search != nil }
+
+// Search returns the current search configuration.
+func (r *SFQB) Search() sfqb.Search { return r.search }
+
 // SetCustomWhere injects a raw SQL WHERE clause using squirrel.Sqlizer.
 func (r *SFQB) SetCustomWhere(where sfqb.Sqlizer) error {
 	if where == nil {
@@ -89,7 +92,6 @@ func (r *SFQB) SetCustomWhere(where sfqb.Sqlizer) error {
 	}
 
 	sql, args, err := where.ToSql()
-
 	if err != nil {
 		return fmt.Errorf("failed to build custom WHERE: %w", err)
 	}
@@ -101,7 +103,6 @@ func (r *SFQB) SetCustomWhere(where sfqb.Sqlizer) error {
 	return nil
 }
 
-// --- Filter Management ---
 // AddFilter adds standard filters (AND logic).
 func (r *SFQB) AddFilter(fields ...sfqb.FilterField) {
 	for _, f := range fields {
@@ -115,7 +116,7 @@ func (r *SFQB) AddRawFilter(condition string) {
 }
 
 // AddOrFields adds filters with OR logic.
-// Workaround for rqp's single-filter OR limitation.
+// Workaround for rqp's single-filter OR limitation (adds and removes a dummy filter if only one condition is passed).
 func (r *SFQB) AddOrFields(fields ...sfqb.FilterField) {
 	var (
 		addedTestFilter bool
@@ -138,11 +139,12 @@ func (r *SFQB) AddOrFields(fields ...sfqb.FilterField) {
 	}
 }
 
-// --- Pagination ---
-func (r *SFQB) SetLimit(limit int)   { r.Query.SetLimit(limit) }
+// SetLimit sets the LIMIT for pagination.
+func (r *SFQB) SetLimit(limit int) { r.Query.SetLimit(limit) }
+
+// SetOffset sets the OFFSET for pagination.
 func (r *SFQB) SetOffset(offset int) { r.Query.SetOffset(offset) }
 
-// --- Sorting ---
 // AddSortBy adds a sort rule. desc=true for DESC order.
 func (r *SFQB) AddSortBy(field string, desc bool) {
 	r.Query.AddSortBy(field, desc)
@@ -151,7 +153,6 @@ func (r *SFQB) AddSortBy(field string, desc bool) {
 // RemoveSort deletes a sort rule by field name.
 func (r *SFQB) RemoveSort(field string) {
 	filtered := make([]rqp.Sort, 0, len(r.Query.Sorts))
-
 	for _, s := range r.Query.Sorts {
 		if s.By != field {
 			filtered = append(filtered, rqp.Sort{
@@ -163,12 +164,14 @@ func (r *SFQB) RemoveSort(field string) {
 	r.Query.Sorts = filtered
 }
 
-// --- Filter Operations ---
+// RemoveFilter removes one or more filters by name.
 func (r *SFQB) RemoveFilter(names ...string) {
 	for _, name := range names {
 		r.Query.RemoveFilter(name)
 	}
 }
+
+// HasFilter returns true if the filter exists.
 func (r *SFQB) HasFilter(name string) bool { return r.Query.HaveFilter(name) }
 
 // GetFilter retrieves a filter by name.
@@ -184,39 +187,37 @@ func (r *SFQB) GetFilter(name string) (sfqb.FilterField, error) {
 	}, nil
 }
 
-// --- Metadata Getters ---
+// Order returns the generated ORDER BY clause.
 func (r *SFQB) Order() string { return r.Query.Order() }
-func (r *SFQB) Limit() int    { return r.Query.Limit }
-func (r *SFQB) Offset() int   { return r.Query.Offset }
+
+// Limit returns the current LIMIT value.
+func (r *SFQB) Limit() int { return r.Query.Limit }
+
+// Offset returns the current OFFSET value.
+func (r *SFQB) Offset() int { return r.Query.Offset }
 
 // ReplaceFilterName renames a filter (e.g., "user" -> "account_id").
 func (r *SFQB) ReplaceFilterName(from, to string) {
 	r.Query.ReplaceNames(rqp.Replacer{from: to})
 }
 
-// --- Query Inspection ---
 // AllSorts returns all configured sort rules.
 func (r *SFQB) AllSorts() []sfqb.Sort {
 	sorts := r.Query.Sorts
-
 	res := make([]sfqb.Sort, len(sorts))
-
 	for i, sort := range sorts {
 		res[i] = sfqb.Sort{
 			By:   sort.By,
 			Desc: sort.Desc,
 		}
 	}
-
 	return res
 }
 
 // AllFilters returns all active filters.
 func (r *SFQB) AllFilters() []*sfqb.FilterField {
 	rawFilter := r.Query.Filters
-
 	filters := make([]*sfqb.FilterField, len(rawFilter))
-
 	for i, f := range rawFilter {
 		filters[i] = &sfqb.FilterField{
 			Name:   f.Name,
@@ -224,58 +225,43 @@ func (r *SFQB) AllFilters() []*sfqb.FilterField {
 			Value:  f.Value,
 		}
 	}
-
 	return filters
 }
 
-// --- Debugging ---
-// String returns a human-readable query summary.
-
+// String returns a human-readable representation of the query (useful for debugging).
 func (r *SFQB) String() string {
-	var strBuilder strings.Builder
+	var b strings.Builder
+	b.WriteString("SFQB{\n")
+	b.WriteString("  WHERE: " + r.Where() + "\n")
+	b.WriteString("  Args: " + fmt.Sprintf("%+v", r.Args()) + "\n")
+	b.WriteString("  ORDER: " + r.Order() + "\n")
+	b.WriteString("  LIMIT: " + strconv.Itoa(r.Limit()) + "\n")
+	b.WriteString("  OFFSET: " + strconv.Itoa(r.Offset()) + "\n")
 
-	strBuilder.WriteString(r.Where())
-	for _, arg := range r.Args() {
-		switch v := arg.(type) {
-		case string:
-			strBuilder.WriteString(v)
-		case float64:
-			strBuilder.WriteString(strconv.FormatFloat(v, 'f', -1, 64))
-		case int:
-			strBuilder.WriteString(strconv.Itoa(v))
-		case uint:
-			strBuilder.WriteString(strconv.FormatUint(uint64(v), 10))
-		default:
-			strBuilder.WriteString(fmt.Sprintf("%v", arg))
+	if len(r.AllSorts()) > 0 {
+		b.WriteString("  SORTS: ")
+		for i, s := range r.AllSorts() {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			dir := "ASC"
+			if s.Desc {
+				dir = "DESC"
+			}
+			b.WriteString(s.By + " " + dir)
 		}
-	}
-
-	strBuilder.WriteString(r.Order())
-
-	for _, sort := range r.AllSorts() {
-		strBuilder.WriteString(sort.By)
-		if sort.Desc {
-			strBuilder.WriteString("DESC")
-		} else {
-			strBuilder.WriteString("ASC")
-		}
+		b.WriteString("\n")
 	}
 
 	if r.HasSearch() {
-		for _, field := range r.search.Fields() {
-			strBuilder.WriteString(field)
-		}
-
-		strBuilder.WriteString(r.search.Term())
+		b.WriteString("  SEARCH: term=" + r.Search().Term() + " fields=" + fmt.Sprintf("%v", r.Search().Fields()) + "\n")
 	}
 
-	strBuilder.WriteString(strconv.Itoa(r.Query.Limit))
-	strBuilder.WriteString(strconv.Itoa(r.Query.Offset))
-
-	return strBuilder.String()
+	b.WriteString("}")
+	return b.String()
 }
 
-// --- SQL Generation ---
+// Where returns the generated WHERE clause.
 func (r *SFQB) Where() string {
 	if r.isCustomWhere {
 		return r.customWhere
@@ -283,10 +269,12 @@ func (r *SFQB) Where() string {
 	return r.Query.Where()
 }
 
+// SQL returns the full SQL query for the given table.
 func (r *SFQB) SQL(table string) string {
 	return r.Query.SQL(table)
 }
 
+// Args returns the query arguments.
 func (r *SFQB) Args() []interface{} {
 	if r.isCustomWhere {
 		return r.customWhereArgs
@@ -294,7 +282,7 @@ func (r *SFQB) Args() []interface{} {
 	return r.Query.Args()
 }
 
-// ReplaceFilterValue replaces the filter value from the given key.
+// ReplaceFilterValue replaces the filter value for the given key.
 func (r *SFQB) ReplaceFilterValue(key string, to interface{}) {
 	for i, filter := range r.Query.Filters {
 		if filter.Name == key {
