@@ -1,9 +1,9 @@
 module github.com/ogamor69wm1rr0rb/libraries/backend/golang/metrics
 
-go 1.25.4
+go 1.26.1
 
 require (
-	github.com/ogamor69wm1rr0rb/libraries/backend/golang/errors v0.0.0-20260404130707-c39e5dc1b122
+	github.com/ogamor69wm1rr0rb/libraries/backend/golang/errors v0.0.0-20260406074849-bdb5afb56f67
 	github.com/prometheus/client_golang v1.23.2
 	google.golang.org/grpc v1.79.3
 )
