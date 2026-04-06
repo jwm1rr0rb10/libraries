@@ -1,6 +1,6 @@
 module github.com/ogamor69wm1rr0rb/libraries/backend/golang/queryify
 
-go 1.25.4
+go 1.26.1
 
 require (
 	github.com/hashicorp/errwrap v1.1.0 // indirect

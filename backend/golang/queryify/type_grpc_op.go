@@ -1,3 +1,6 @@
+// Package queryify provides utilities to convert gRPC filter messages
+// into sfqb query builder objects. This file contains operator mapping
+// logic from gRPC enum operators to sfqb.Method.
 package queryify
 
 import (
@@ -7,18 +10,33 @@ import (
 )
 
 const (
-	badOperator = "bad operator: "
+	badOperatorPrefix = "bad operator: "
 )
 
 var ErrUnknownOperator = errors.New("unknown operator")
 
+// Operator is a marker interface for any gRPC operator enum.
+// It is used only for type switching in MapOperator.
 type Operator interface {
 	String() string
 }
 
-// MapOperator takes an operator of any type and maps it to a corresponding method.
-// It supports various types of operators including boolean, string, integer, float,
-// and array. If the operator type is not recognized, it returns an error.
+// MapOperator converts any supported gRPC operator enum into the corresponding
+// sfqb.Method used by the query builder.
+//
+// Supported operator types:
+//   - BoolFieldFilter_Operator
+//   - StringFieldFilter_Operator
+//   - StringNumberFieldFilter_Operator
+//   - IntFieldFilter_Operator
+//   - FloatFieldFilter_Operator
+//   - ArrayStringFieldFilter_Operator
+//   - ArrayIntFieldFilter_Operator
+//   - ArrayFloatFieldFilter_Operator
+//   - RangeIntFieldFilter_Operator
+//   - RangeStringFieldFilter_Operator
+//
+// Returns ErrUnknownOperator if the operator type is not recognized.
 func MapOperator(op Operator) (sfqb.Method, error) {
 	switch o := op.(type) {
 	case gRPCCommon.BoolFieldFilter_Operator:
@@ -46,9 +64,7 @@ func MapOperator(op Operator) (sfqb.Method, error) {
 	}
 }
 
-// mapBoolOperator takes a boolean operator and maps it to a corresponding method.
-// It supports unspecified and equality operators. If the operator is not recognized,
-// it returns an error.
+// mapBoolOperator maps boolean field operators.
 func mapBoolOperator(op gRPCCommon.BoolFieldFilter_Operator) (sfqb.Method, error) {
 	switch op {
 	case gRPCCommon.BoolFieldFilter_OPERATOR_EQ:
@@ -58,13 +74,11 @@ func mapBoolOperator(op gRPCCommon.BoolFieldFilter_Operator) (sfqb.Method, error
 	case gRPCCommon.BoolFieldFilter_OPERATOR_UNSPECIFIED:
 		fallthrough
 	default:
-		return "", errors.New(badOperator + op.String())
+		return "", errors.New(badOperatorPrefix + op.String())
 	}
 }
 
-// mapStringOperator takes a string operator and maps it to a corresponding method.
-// It supports unspecified, equality, non-equality, and like operators. If the operator
-// is not recognized, it returns an error.
+// mapStringOperator maps string field operators (including LIKE/ILIKE).
 func mapStringOperator(op gRPCCommon.StringFieldFilter_Operator) (sfqb.Method, error) {
 	switch op {
 	case gRPCCommon.StringFieldFilter_OPERATOR_EQ:
@@ -78,13 +92,12 @@ func mapStringOperator(op gRPCCommon.StringFieldFilter_Operator) (sfqb.Method, e
 	case gRPCCommon.StringFieldFilter_OPERATOR_UNSPECIFIED:
 		fallthrough
 	default:
-		return "", errors.New(badOperator + op.String())
+		return "", errors.New(badOperatorPrefix + op.String())
 	}
 }
 
-// mapStringNumberOperator takes a string operator and maps it to a corresponding method.
-// It supports unspecified, equality, non-equality,
-// If the operator is not recognized, it returns an error.
+// mapStringNumberOperator maps operators that work with both string and numeric fields
+// (used for string fields that contain numbers, e.g. version strings).
 func mapStringNumberOperator(op gRPCCommon.StringNumberFieldFilter_Operator) (sfqb.Method, error) {
 	switch op {
 	case gRPCCommon.StringNumberFieldFilter_OPERATOR_EQ:
@@ -102,14 +115,11 @@ func mapStringNumberOperator(op gRPCCommon.StringNumberFieldFilter_Operator) (sf
 	case gRPCCommon.StringNumberFieldFilter_OPERATOR_UNSPECIFIED:
 		fallthrough
 	default:
-		return "", errors.New(badOperator + op.String())
+		return "", errors.New(badOperatorPrefix + op.String())
 	}
 }
 
-// mapIntOperator takes an integer operator and maps it to a corresponding method.
-// It supports unspecified, equality, non-equality, less than, less than or equal,
-// greater than, and greater than or equal operators. If the operator is not recognized,
-// it returns an error.
+// mapIntOperator maps integer field comparison operators.
 func mapIntOperator(op gRPCCommon.IntFieldFilter_Operator) (sfqb.Method, error) {
 	switch op {
 	case gRPCCommon.IntFieldFilter_OPERATOR_EQ:
@@ -127,14 +137,11 @@ func mapIntOperator(op gRPCCommon.IntFieldFilter_Operator) (sfqb.Method, error) 
 	case gRPCCommon.IntFieldFilter_OPERATOR_UNSPECIFIED:
 		fallthrough
 	default:
-		return "", errors.New(badOperator + op.String())
+		return "", errors.New(badOperatorPrefix + op.String())
 	}
 }
 
-// mapFloatOperator takes a float operator and maps it to a corresponding method.
-// It supports unspecified, equality, non-equality, less than, less than or equal,
-// greater than, and greater than or equal operators. If the operator is not recognized,
-// it returns an error.
+// mapFloatOperator maps floating-point field comparison operators.
 func mapFloatOperator(op gRPCCommon.FloatFieldFilter_Operator) (sfqb.Method, error) {
 	switch op {
 	case gRPCCommon.FloatFieldFilter_OPERATOR_EQ:
@@ -152,13 +159,11 @@ func mapFloatOperator(op gRPCCommon.FloatFieldFilter_Operator) (sfqb.Method, err
 	case gRPCCommon.FloatFieldFilter_OPERATOR_UNSPECIFIED:
 		fallthrough
 	default:
-		return "", errors.New(badOperator + op.String())
+		return "", errors.New(badOperatorPrefix + op.String())
 	}
 }
 
-// mapArrayStringOperator takes an array string operator and maps it to a corresponding method.
-// It supports unspecified, in, and not in operators. If the operator is not recognized,
-// it returns an error.
+// mapArrayStringOperator maps array string operators (IN / NOT IN).
 func mapArrayStringOperator(op gRPCCommon.ArrayStringFieldFilter_Operator) (sfqb.Method, error) {
 	switch op {
 	case gRPCCommon.ArrayStringFieldFilter_OPERATOR_IN:
@@ -168,13 +173,11 @@ func mapArrayStringOperator(op gRPCCommon.ArrayStringFieldFilter_Operator) (sfqb
 	case gRPCCommon.ArrayStringFieldFilter_OPERATOR_UNSPECIFIED:
 		fallthrough
 	default:
-		return "", errors.New(badOperator + op.String())
+		return "", errors.New(badOperatorPrefix + op.String())
 	}
 }
 
-// mapArrayIntOperator takes an array integer operator and maps it to a corresponding method.
-// It supports unspecified, in, and not in operators. If the operator is not recognized,
-// it returns an error.
+// mapArrayIntOperator maps array integer operators (IN / NOT IN).
 func mapArrayIntOperator(op gRPCCommon.ArrayIntFieldFilter_Operator) (sfqb.Method, error) {
 	switch op {
 	case gRPCCommon.ArrayIntFieldFilter_OPERATOR_IN:
@@ -184,13 +187,11 @@ func mapArrayIntOperator(op gRPCCommon.ArrayIntFieldFilter_Operator) (sfqb.Metho
 	case gRPCCommon.ArrayIntFieldFilter_OPERATOR_UNSPECIFIED:
 		fallthrough
 	default:
-		return "", errors.New(badOperator + op.String())
+		return "", errors.New(badOperatorPrefix + op.String())
 	}
 }
 
-// mapArrayFloatOperator takes an array float operator and maps it to a corresponding method.
-// It supports unspecified, in, and not in operators. If the operator is not recognized,
-// it returns an error.
+// mapArrayFloatOperator maps array float operators (IN / NOT IN).
 func mapArrayFloatOperator(op gRPCCommon.ArrayFloatFieldFilter_Operator) (sfqb.Method, error) {
 	switch op {
 	case gRPCCommon.ArrayFloatFieldFilter_OPERATOR_IN:
@@ -200,11 +201,11 @@ func mapArrayFloatOperator(op gRPCCommon.ArrayFloatFieldFilter_Operator) (sfqb.M
 	case gRPCCommon.ArrayFloatFieldFilter_OPERATOR_UNSPECIFIED:
 		fallthrough
 	default:
-		return "", errors.New(badOperator + op.String())
+		return "", errors.New(badOperatorPrefix + op.String())
 	}
 }
 
-// mapRangeIntOperator takes a range integer operator and maps it to a corresponding method.
+// mapRangeIntOperator maps range operators for integer fields.
 func mapRangeIntOperator(op gRPCCommon.RangeIntFieldFilter_Operator) (sfqb.Method, error) {
 	switch op {
 	case gRPCCommon.RangeIntFieldFilter_OPERATOR_RANGE:
@@ -212,10 +213,11 @@ func mapRangeIntOperator(op gRPCCommon.RangeIntFieldFilter_Operator) (sfqb.Metho
 	case gRPCCommon.RangeIntFieldFilter_OPERATOR_UNSPECIFIED:
 		fallthrough
 	default:
-		return "", errors.New(badOperator + op.String())
+		return "", errors.New(badOperatorPrefix + op.String())
 	}
 }
 
+// mapRangeStringOperator maps range operators for string fields.
 func mapRangeStringOperator(op gRPCCommon.RangeStringFieldFilter_Operator) (sfqb.Method, error) {
 	switch op {
 	case gRPCCommon.RangeStringFieldFilter_OPERATOR_RANGE:
@@ -223,6 +225,6 @@ func mapRangeStringOperator(op gRPCCommon.RangeStringFieldFilter_Operator) (sfqb
 	case gRPCCommon.RangeStringFieldFilter_OPERATOR_UNSPECIFIED:
 		fallthrough
 	default:
-		return "", errors.New(badOperator + op.String())
+		return "", errors.New(badOperatorPrefix + op.String())
 	}
 }
