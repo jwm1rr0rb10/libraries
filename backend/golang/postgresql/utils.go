@@ -48,8 +48,7 @@ func PrettySQL(q string) string {
 
 // IsErrUniqueViolation checks if the error is a PostgreSQL unique violation error.
 func IsErrUniqueViolation(err error) (*PgError, bool) {
-	var pgErr *PgError
-	if errors.As(err, &pgErr) && pgErr.Code == pgerrcode.UniqueViolation {
+	if pgErr, ok := errors.AsType[*PgError](err); ok && pgErr.Code == pgerrcode.UniqueViolation {
 		return pgErr, true
 	}
 	return nil, false
