@@ -15,7 +15,8 @@ var stringBuilderPool = sync.Pool{
 	},
 }
 
-// PrettySQL optimizes query formatting for highload scenarios
+// PrettySQL optimizes query formatting for highload scenarios by collapsing
+// whitespace and removing newlines/tabs. Useful for logging and debugging.
 func PrettySQL(q string) string {
 	b := stringBuilderPool.Get().(*strings.Builder)
 	defer func() {
@@ -45,7 +46,7 @@ func PrettySQL(q string) string {
 	return b.String()
 }
 
-// IsErrUniqueViolation checks if the error is a PostgreSQL unique violation.
+// IsErrUniqueViolation checks if the error is a PostgreSQL unique violation error.
 func IsErrUniqueViolation(err error) (*PgError, bool) {
 	var pgErr *PgError
 	if errors.As(err, &pgErr) && pgErr.Code == pgerrcode.UniqueViolation {
@@ -54,7 +55,8 @@ func IsErrUniqueViolation(err error) (*PgError, bool) {
 	return nil, false
 }
 
-// ParsePgError extracts details from a PostgreSQL error.
+// ParsePgError extracts and formats details from a PostgreSQL error if possible.
+// Returns the original error unchanged if it's not a *PgError.
 func ParsePgError(err error) error {
 	var pgErr *PgError
 	if !errors.As(err, &pgErr) {

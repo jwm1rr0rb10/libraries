@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
-	"strings"
+	"net"
+	"net/url"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -24,7 +25,7 @@ const (
 // HealthChecker defines an interface for dependency health reporting.
 // Implementations must be safe for concurrent use from multiple goroutines.
 type HealthChecker interface {
-	// SetStatus updates component status with optional details
+	// SetStatus updates component status with optional details.
 	SetStatus(dependencyName string, status bool, details interface{})
 }
 
@@ -49,7 +50,7 @@ type Config struct {
 // Option configures the PostgreSQL client.
 type Option func(*Config)
 
-// WithMaxAttempts sets the maximum number of retry attempts.
+// WithMaxAttempts sets the maximum number of retry attempts for database operations.
 func WithMaxAttempts(attempts int) Option {
 	return func(cfg *Config) {
 		cfg.maxAttempts = attempts
@@ -63,7 +64,7 @@ func WithMaxDelay(delay time.Duration) Option {
 	}
 }
 
-// WithBinaryExecMode enables binary query execution mode.
+// WithBinaryExecMode enables binary query execution mode for better performance.
 func WithBinaryExecMode(binary bool) Option {
 	return func(cfg *Config) {
 		if binary {
@@ -72,7 +73,7 @@ func WithBinaryExecMode(binary bool) Option {
 	}
 }
 
-// WithHealthChecker configures health monitoring.
+// WithHealthChecker configures health monitoring for the database connection.
 func WithHealthChecker(name string, hc HealthChecker) Option {
 	return func(cfg *Config) {
 		cfg.health.checker = hc
@@ -80,14 +81,14 @@ func WithHealthChecker(name string, hc HealthChecker) Option {
 	}
 }
 
-// WithIntervalCheck sets the health check interval.
+// WithIntervalCheck sets the health check interval for background monitoring.
 func WithIntervalCheck(interval time.Duration) Option {
 	return func(cfg *Config) {
 		cfg.health.intervalCheck = interval
 	}
 }
 
-// WithConnectionPool configures connection pool parameters
+// WithConnectionPool configures connection pool parameters.
 func WithConnectionPool(maxConns, minConns int32, maxLifetime time.Duration) Option {
 	return func(cfg *Config) {
 		cfg.poolSettings.maxConns = maxConns
@@ -134,7 +135,8 @@ type Client struct {
 	cancelHealth  context.CancelFunc // For graceful shutdown of health checks
 }
 
-// NewClient creates a new PostgreSQL connection pool with highload optimizations.
+// NewClient creates a new PostgreSQL connection pool with highload optimizations,
+// retry logic and health monitoring.
 func NewClient(ctx context.Context, cfg *Config) (*Client, error) {
 	// Create isolated random generator for retries
 	r := rand.New(rand.NewSource(time.Now().UnixNano()))
@@ -144,19 +146,13 @@ func NewClient(ctx context.Context, cfg *Config) (*Client, error) {
 		return nil, fmt.Errorf("connection pool creation failed: %w", err)
 	}
 
-	// Ensure pool closure on initialization errors
-	defer func() {
-		if err != nil {
-			pool.Close()
-		}
-	}()
-
-	// Implement retry logic with jitter
-	err = DoWithAttempts(ctx, r, func() error {
+	// Ping with retries
+	pingErr := DoWithAttempts(ctx, r, func() error {
 		return pool.Ping(ctx)
 	}, cfg.maxAttempts, cfg.maxDelay)
-	if err != nil {
-		return nil, fmt.Errorf("connection failed: %w", err)
+	if pingErr != nil {
+		pool.Close()
+		return nil, fmt.Errorf("connection failed: %w", pingErr)
 	}
 
 	// Create context for health check shutdown
@@ -168,17 +164,26 @@ func NewClient(ctx context.Context, cfg *Config) (*Client, error) {
 		cancelHealth:  cancel,
 	}
 
-	// Initialize health checks if configured
+	// Initialize generic HealthChecker if configured
 	if cfg.health.checker != nil {
 		if err := client.startHealthChecks(healthCtx, cfg); err != nil {
+			cancel()
+			pool.Close()
 			return nil, fmt.Errorf("healthcheck init failed: %w", err)
 		}
+	}
+
+	// Always start metrics-based availability check (fixes dead code bug)
+	if err := checkPostgresAvailability(healthCtx, pool, cfg); err != nil {
+		cancel()
+		pool.Close()
+		return nil, fmt.Errorf("metrics availability check init failed: %w", err)
 	}
 
 	return client, nil
 }
 
-// startHealthChecks initiates background health monitoring
+// startHealthChecks initiates background health monitoring.
 func (c *Client) startHealthChecks(ctx context.Context, cfg *Config) error {
 	if cfg.health.intervalCheck == 0 {
 		return fmt.Errorf("health check interval not configured")
@@ -208,7 +213,8 @@ func (c *Client) startHealthChecks(ctx context.Context, cfg *Config) error {
 	return nil
 }
 
-// DoWithAttempts implements advanced retry logic with backoff and jitter
+// DoWithAttempts implements advanced retry logic with exponential backoff and jitter.
+// Returns the last error wrapped so the root cause is not lost.
 func DoWithAttempts(
 	ctx context.Context,
 	r *rand.Rand, // Isolated random generator
@@ -216,10 +222,16 @@ func DoWithAttempts(
 	maxAttempts int,
 	maxDelay time.Duration,
 ) error {
+	var lastErr error
 	for i := 0; i < maxAttempts; i++ {
-		err := fn()
-		if err == nil {
+		if err := fn(); err == nil {
 			return nil
+		} else {
+			lastErr = err
+		}
+
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
 
 		// Calculate exponential backoff with jitter
@@ -235,16 +247,16 @@ func DoWithAttempts(
 		case <-time.After(backoff):
 		}
 	}
-	return fmt.Errorf("operation failed after %d attempts", maxAttempts)
+	return fmt.Errorf("operation failed after %d attempts: %w", maxAttempts, lastErr)
 }
 
-// addJitter applies random jitter to duration
+// addJitter applies random jitter to duration to avoid thundering herd.
 func addJitter(d time.Duration, r *rand.Rand, factor float64) time.Duration {
 	jitter := factor * (r.Float64() - 0.5) // ±factor/2
 	return time.Duration(float64(d) * (1 + jitter))
 }
 
-// DSNConfig contains parameters for building PostgreSQL connection string
+// DSNConfig contains parameters for building PostgreSQL connection string.
 type DSNConfig struct {
 	Username string
 	Password string
@@ -253,20 +265,15 @@ type DSNConfig struct {
 	Database string
 }
 
-// ToPostgresDSN converts DSNConfig to PostgreSQL connection string
+// ToPostgresDSN converts DSNConfig to a properly escaped PostgreSQL connection string.
 func (c *DSNConfig) ToPostgresDSN() string {
-	return strings.Join([]string{
-		"postgres://",
-		c.Username,
-		":",
-		c.Password,
-		"@",
-		c.Host,
-		":",
-		c.Port,
-		"/",
-		c.Database,
-	}, "")
+	u := &url.URL{
+		Scheme: "postgres",
+		User:   url.UserPassword(url.QueryEscape(c.Username), url.QueryEscape(c.Password)),
+		Host:   net.JoinHostPort(c.Host, c.Port),
+		Path:   "/" + c.Database,
+	}
+	return u.String()
 }
 
 // Close gracefully terminates the connection pool and health checks.
@@ -280,7 +287,7 @@ func (c *Client) Close() {
 		c.cancelHealth()
 	}
 
-	// Close connection pool (pgxpool.Close() doesn't return error)
+	// Close connection pool
 	if c.Pool != nil {
 		c.Pool.Close()
 	}

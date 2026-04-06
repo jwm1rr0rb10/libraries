@@ -14,7 +14,7 @@ import (
 )
 
 var (
-	// postgresAvailability tracks connection health status
+	// postgresAvailability tracks connection health status.
 	postgresAvailability = metrics.NewGaugeVec(
 		metrics.GaugeOpts{
 			Name: "postgres_availability",
@@ -24,7 +24,8 @@ var (
 	)
 )
 
-// checkPostgresAvailability starts background health checks with backoff
+// checkPostgresAvailability starts background health checks with exponential
+// backoff and exposes Prometheus-style metrics.
 func checkPostgresAvailability(ctx context.Context, pool *pgxpool.Pool, cfg *Config) error {
 	u, err := url.Parse(cfg.dsn)
 	if err != nil {
