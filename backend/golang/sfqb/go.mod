@@ -1,6 +1,6 @@
 module github.com/ogamor69wm1rr0rb/libraries/backend/golang/sfqb
 
-go 1.25.0
+go 1.26.1
 
 require (
 	github.com/Masterminds/squirrel v1.5.4
