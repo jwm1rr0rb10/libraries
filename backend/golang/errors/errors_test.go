@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/errors"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/errors"
 )
 
 func ExampleWrapf() {
