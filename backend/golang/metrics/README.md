@@ -22,7 +22,7 @@ This library provides ready-to-use tools for collecting and exporting metrics:
 ## Installation
 
 ```bash
-go get github.com/ogamor69wm1rr0rb/libraries/backend/golang/metrics 
+go get github.com/jwm1rr0rb10/libraries/backend/golang/metrics 
 ```
 
 ---
@@ -47,7 +47,7 @@ import (
 	"context"
 	"log"
 
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/metrics"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/metrics"
 )
 
 func main() {
