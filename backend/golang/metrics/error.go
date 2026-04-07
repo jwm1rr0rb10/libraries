@@ -1,6 +1,6 @@
 package metrics
 
-import "github.com/ogamor69wm1rr0rb/libraries/backend/golang/errors"
+import "github.com/jwm1rr0rb10/libraries/backend/golang/errors"
 
 var (
 	ErrEmptyHost = errors.New("host cannot be empty")

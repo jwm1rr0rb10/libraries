@@ -21,7 +21,7 @@ init:
 	@for name in $(NAMES); do \
 		echo $$name && \
 		cd $$name && \
-		go mod init github.com/ogamor69wm1rr0rb/libraries/backend/golang/$$name || true && \
+		go mod init github.com/jwm1rr0rb10/libraries/backend/golang/$$name || true && \
 		go mod tidy || true && \
 		go get -u ./... && \
 		cd ..; \
