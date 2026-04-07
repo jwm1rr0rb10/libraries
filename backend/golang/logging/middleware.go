@@ -12,7 +12,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
 
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/tracing"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/tracing"
 )
 
 const (
