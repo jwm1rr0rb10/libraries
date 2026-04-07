@@ -25,7 +25,7 @@ Clean `Client` interface, proper address formatting with display names, secure T
 If this package lives inside your own module:
 
 ```bash
-go get -u github.com/ogamor69wm1rr0rb/libraries/backend/golang/email
+go get -u github.com/jwm1rr0rb10/libraries/backend/golang/email
 ```
 
 ---
@@ -38,7 +38,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/email"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/email"
 )
 
 func main() {
