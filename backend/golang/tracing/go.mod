@@ -1,12 +1,12 @@
-module github.com/ogamor69wm1rr0rb/libraries/backend/golang/tracing
+module github.com/jwm1rr0rb10/libraries/backend/golang/tracing
 
 go 1.26.1
 
 require (
 	github.com/iancoleman/strcase v0.3.0
-	github.com/ogamor69wm1rr0rb/libraries/backend/golang/errors v0.0.0-20260406080625-e0db52e5f01d
-	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.67.0
-	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.67.0
+	github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260407154548-1b4b72ee0bb3
+	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.68.0
+	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.68.0
 	go.opentelemetry.io/otel v1.43.0
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.43.0
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.43.0
@@ -30,6 +30,6 @@ require (
 	golang.org/x/sys v0.42.0 // indirect
 	golang.org/x/text v0.35.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20260401024825-9d38bb4040a9 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20260401024825-9d38bb4040a9 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20260406210006-6f92a3bedf2d // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 )
