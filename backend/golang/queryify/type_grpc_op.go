@@ -4,9 +4,9 @@
 package queryify
 
 import (
-	gRPCCommon "github.com/ogamor69wm1rr0rb/contracts/gen/go/common/filter/v1"
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/errors"
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/sfqb"
+	gRPCCommon "github.com/jwm1rr0rb10/contracts/gen/go/common/filter/v1"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/errors"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/sfqb"
 )
 
 const (

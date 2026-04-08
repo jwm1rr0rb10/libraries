@@ -4,9 +4,9 @@ import (
 	"errors"
 	"strings"
 
-	gRPCCommon "github.com/ogamor69wm1rr0rb/contracts/gen/go/common/filter/v1"
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/sfqb"
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/sfqb/sfqb_rqp"
+	gRPCCommon "github.com/jwm1rr0rb10/contracts/gen/go/common/filter/v1"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/sfqb"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/sfqb/sfqb_rqp"
 )
 
 const (

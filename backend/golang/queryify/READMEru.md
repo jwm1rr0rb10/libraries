@@ -27,7 +27,7 @@
 ## Установка
 
 ```bash
-go get github.com/ogamor69wm1rr0rb/libraries/backend/golang/queryify
+go get github.com/jwm1rr0rb10/libraries/backend/golang/queryify
 ```
 The library depends on:
 - github.com/ogamor69wm1rr0rb/libraries/backend/golang/sfqb
@@ -47,8 +47,8 @@ package main
 
 import (
 	"fmt"
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/queryify"
-	gRPCCommon "github.com/ogamor69wm1rr0rb/contracts/gen/go/common/filter/v1"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/queryify"
+	gRPCCommon "github.com/jwm1rr0rb10/contracts/gen/go/common/filter/v1"
 )
 
 func main() {
