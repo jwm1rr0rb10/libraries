@@ -1,4 +1,4 @@
-module github.com/ogamor69wm1rr0rb/libraries/backend/golang/sfqb
+module github.com/jwm1rr0rb10/libraries/backend/golang/sfqb
 
 go 1.26.1
 

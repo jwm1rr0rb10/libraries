@@ -25,7 +25,7 @@ Perfect for REST APIs, gRPC services, or any backend that needs clean query pars
 
 ## Installation
 ```bash
-go get github.com/ogamor69wm1rr0rb/libraries/backend/golang/sfqb
+go get github.com/jwm1rr0rb10/libraries/backend/golang/sfqb
 ```
 
 The library depends on:
@@ -48,7 +48,7 @@ package main
 
 import (
 	"fmt"
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/sfqb"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/sfqb"
 )
 
 func main() {

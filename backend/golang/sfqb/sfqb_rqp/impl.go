@@ -8,7 +8,7 @@ import (
 
 	rqp "github.com/timsolov/rest-query-parser"
 
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/sfqb"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/sfqb"
 )
 
 // SFQB is a high-level query builder wrapping rqp.Query with additional features:
