@@ -21,7 +21,7 @@ This library provides a clean, opinionated `*AppError` type that works seamlessl
 
 ## 📦 Installation
 ```bash
-go get -u github.com/ogamor69wm1rr0rb/libraries/backend/golang/apperror
+go get -u github.com/jwm1rr0rb10/libraries/backend/golang/apperror
 ```
 
 ---
@@ -62,15 +62,8 @@ func main() {
 All errors are created via functional options. No global config needed — just pass options when creating.
 ### Available Option functions
 
-| Option             | Type | Description                                         |
-|:-------------------|:-----|:----------------------------------------------------|
-| WithMessage(msg)   |string| Human-readable error message                        |
-| WithCode(code)     |uint32| Application-specific error code                     |
-| WithDomain(domain) |string| "Bounded context / service name (e.g. ""payment"")" |
-| WithFields(fields) |ErrorFields| Field-level violations                              |
-| WithErr(err)       |error| Wrap underlying error                               |
-| WithTraceID(id)    |string| Manual trace ID                                     |
-| WithTrace(ctx)     |context.Context| Auto-extract OpenTelemetry trace ID                 |
+
+
 
 ---
 
