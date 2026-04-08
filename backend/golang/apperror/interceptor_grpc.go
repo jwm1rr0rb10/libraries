@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/jwm1/libraries/backend/golang/logging"
+	"github.com/getsentry/sentry-go"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/logging"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
