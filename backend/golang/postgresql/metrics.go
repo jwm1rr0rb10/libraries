@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/metrics"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/metrics"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
