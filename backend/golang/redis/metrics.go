@@ -2,15 +2,14 @@ package redis
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"strconv"
 	"time"
 
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/metrics"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/metrics"
 )
 
 const (
-	defaultCheckInterval = 10 * time.Second
 	maxConsecutiveErrors = 5
 )
 
@@ -33,19 +32,20 @@ var (
 	)
 )
 
-// startHealthCheck initiates periodic Redis health checks
+// startHealthCheck запускает периодические health-check'и Redis в отдельной горутине.
+// Важно: весь код внутри go func() — чтобы NewClient не блокировался.
 func startHealthCheck(ctx context.Context, client *Client, cfg *Config) {
 	labels := []string{cfg.address, strconv.Itoa(cfg.db)}
 	consecutiveErrors := 0
 
-	// Initialize metrics
+	// Инициализируем метрики как "недоступно" до первого успешного пинга
 	redisAvailability.WithLabelValues(labels...).Set(0)
-
-	// Initial delay for first check
-	time.Sleep(time.Second * 2)
 
 	go func() {
 		defer handlePanic("health check goroutine")
+
+		// Неблокирующая задержка перед первым чекoм (было снаружи — это блокировало NewClient)
+		time.Sleep(2 * time.Second)
 
 		ticker := time.NewTicker(cfg.GetHealthCheckInterval())
 		defer ticker.Stop()
@@ -65,24 +65,25 @@ func startHealthCheck(ctx context.Context, client *Client, cfg *Config) {
 				}
 
 			case <-ctx.Done():
-				log.Printf("Stopping health checks for Redis: %s", cfg.address)
+				slog.Info("Stopping Redis health checks", "address", cfg.address)
 				return
 			}
 		}
 	}()
 }
 
-// checkConnection performs Redis ping with timeout
+// checkConnection выполняет Ping с жёстким таймаутом.
 func checkConnection(ctx context.Context, client *Client) (bool, time.Duration) {
 	start := time.Now()
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+
+	pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 
-	err := client.Ping(ctx).Err()
+	err := client.Ping(pingCtx).Err()
 	return err == nil, time.Since(start)
 }
 
-// updateMetrics updates Prometheus metrics
+// updateMetrics обновляет Prometheus-метрики (доступность + гистограмма latency).
 func updateMetrics(labels []string, available bool, latency time.Duration) {
 	status := 0.0
 	if available {
@@ -93,7 +94,7 @@ func updateMetrics(labels []string, available bool, latency time.Duration) {
 	redisLatency.WithLabelValues(labels...).Observe(latency.Seconds())
 }
 
-// updateHealthStatus updates external health checker
+// updateHealthStatus передаёт статус во внешний health-checker (если настроен).
 func updateHealthStatus(cfg *Config, available bool) {
 	if cfg.health.checker != nil {
 		name := cfg.health.name
@@ -104,19 +105,25 @@ func updateHealthStatus(cfg *Config, available bool) {
 	}
 }
 
-// logError implements error logging with throttling
+// logError — простое троттлинговое логирование ошибок, чтобы не спамило.
 func logError(address string, count int) {
 	switch {
 	case count >= maxConsecutiveErrors:
-		log.Printf("[REDIS CRITICAL] Persistent connection issues with %s (%d failures)", address, count)
+		slog.Error("Redis persistent connection issues",
+			"address", address,
+			"consecutive_errors", count)
 	case count%maxConsecutiveErrors == 0:
-		log.Printf("[REDIS ERROR] Connection issues with %s (%d attempts)", address, count)
+		slog.Warn("Redis connection issues",
+			"address", address,
+			"attempts", count)
 	}
 }
 
-// handlePanic recovers from goroutine panics
+// handlePanic восстанавливает паники внутри health-check горутины.
 func handlePanic(source string) {
 	if r := recover(); r != nil {
-		log.Printf("[PANIC] Recovered in %s: %v", source, r)
+		slog.Error("Recovered from panic in Redis goroutine",
+			"source", source,
+			"panic", r)
 	}
 }

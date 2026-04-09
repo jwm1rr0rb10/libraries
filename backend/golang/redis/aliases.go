@@ -5,13 +5,15 @@ import (
 )
 
 // Common Redis error and command result types.
-// Aliases are used to decouple from the underlying library implementation.
+// Aliases decouple our public API from the underlying go-redis/v9 implementation.
+// This makes it easier to swap the Redis client in the future without breaking callers.
+
 const (
 	Nil = redis.Nil // Special error returned when key does not exist
 )
 
-// Command result wrappers. Aliased to maintain compatibility
-// while abstracting the underlying library.
+// Command result wrappers (type aliases) for full backward compatibility
+// while providing a clean abstraction layer.
 type (
 	// StringCmd represents string value command result
 	StringCmd = redis.StringCmd
@@ -23,7 +25,7 @@ type (
 	IntCmd = redis.IntCmd
 
 	// BoolCmd represents boolean result command
-	BoolCmd = redis.FloatCmd
+	BoolCmd = redis.BoolCmd // FIXED: was incorrectly aliased to FloatCmd
 
 	// FloatCmd represents floating-point number result
 	FloatCmd = redis.FloatCmd
@@ -36,7 +38,4 @@ type (
 
 	// ScanCmd represents SCAN command result
 	ScanCmd = redis.ScanCmd
-
-	// // StringStringMapCmd represents map[string]string result (HGetAll)
-	// StringStringMapCmd = redis.StringStringMapCmd
 )
