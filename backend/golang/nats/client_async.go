@@ -5,14 +5,15 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/jwm1rr0rb10/libraries/backend/golang/logging"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/tracing"
 	"github.com/nats-io/nats.go"
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/logging"
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/tracing"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 )
 
+// PublishAsync publishes a message asynchronously using JetStream and waits for the ACK.
 func (c *Client) PublishAsync(ctx context.Context, subject string, data []byte, opts ...PublishOption) (err error) {
 	if c.Config.tracing {
 		var span trace.Span
@@ -41,6 +42,8 @@ func (c *Client) PublishAsync(ctx context.Context, subject string, data []byte, 
 	}
 }
 
+// SubscribeAsync registers an asynchronous consumer using QueueSubscribe.
+// The handler is executed in the NATS callback thread.
 func (c *Client) SubscribeAsync(
 	ctx context.Context,
 	subject, consumerID string,
@@ -58,6 +61,7 @@ func (c *Client) SubscribeAsync(
 			msg.Header = make(nats.Header)
 		}
 
+		// Extract tracing context from message headers
 		traceCtx := otel.GetTextMapPropagator().
 			Extract(context.Background(), propagation.HeaderCarrier(msg.Header))
 
@@ -66,16 +70,16 @@ func (c *Client) SubscribeAsync(
 		ObserveDeliveryTimeMs(msg.Subject, mdConsumer, mdTimestamp, true)
 		observer := ObserveProcessingTimeMs(msg.Subject, consumerID, true)
 
+		// Mark message as InProgress (for JetStream redelivery control)
 		if hErr = msg.InProgress(); hErr != nil {
-			slog.With("error", hErr.Error()).Error("set message in progress")
-
+			slog.With("error", hErr.Error()).Error("failed to set message in progress")
 			return
 		}
 
 		hErr = handler(traceCtx, msg)
 		if hErr != nil {
 			logging.WithAttrs(
-				ctx,
+				traceCtx,
 				logging.ErrAttr(hErr),
 				logging.StringAttr("data", string(msg.Data)),
 				logging.StringAttr("subject", msg.Subject),

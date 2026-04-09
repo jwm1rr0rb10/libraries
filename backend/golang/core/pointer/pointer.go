@@ -5,7 +5,7 @@ package pointer
 import (
 	"reflect"
 
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/errors"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/errors"
 )
 
 // ToPointer returns a pointer to a copy of the given value.

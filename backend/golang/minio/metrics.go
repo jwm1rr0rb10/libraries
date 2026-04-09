@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"git.adapticode.com/libraries/golang/metrics"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/metrics"
 )
 
 const minioHealthCheckDuration = 5 * time.Second

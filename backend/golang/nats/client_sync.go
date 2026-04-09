@@ -4,14 +4,15 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/jwm1rr0rb10/libraries/backend/golang/errors"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/tracing"
 	"github.com/nats-io/nats.go"
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/errors"
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/tracing"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 )
 
+// PublishSync publishes a message synchronously using JetStream.
 func (c *Client) PublishSync(ctx context.Context, subject string, data []byte, opts ...PublishOption) (err error) {
 	if c.Config.tracing {
 		var span trace.Span
@@ -35,6 +36,8 @@ func (c *Client) PublishSync(ctx context.Context, subject string, data []byte, o
 	return nil
 }
 
+// SubscribeSync starts a synchronous blocking consumer loop.
+// It blocks on NextMsgWithContext and respects the provided context for graceful shutdown.
 func (c *Client) SubscribeSync(
 	ctx context.Context,
 	subject, consumerID string,

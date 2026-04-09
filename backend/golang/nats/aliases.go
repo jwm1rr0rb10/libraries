@@ -2,6 +2,8 @@ package nats
 
 import "github.com/nats-io/nats.go"
 
+// Type aliases for nats-go types.
+// This keeps the public API of the library clean and consistent without forcing users to import nats-go directly.
 type (
 	Msg             = nats.Msg
 	JSOpt           = nats.JSOpt
@@ -12,6 +14,7 @@ type (
 	MaxWait         = nats.MaxWait
 )
 
+// Storage and retention policy constants re-exported for convenience.
 const (
 	FileStorage   = nats.FileStorage
 	MemoryStorage = nats.MemoryStorage
@@ -24,6 +27,7 @@ const (
 	DiscardNew = nats.DiscardNew
 )
 
+// Common option constructors and error variables re-exported so users can use them without importing nats-go.
 var (
 	ReconnectWait           = nats.ReconnectWait
 	MaxReconnects           = nats.MaxReconnects

@@ -5,99 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"time"
 
 	"github.com/hashicorp/go-multierror"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/errors"
 	"github.com/nats-io/nats.go"
-	"github.com/pkg/errors"
 	"go.opentelemetry.io/otel/attribute"
 )
-
-const (
-	defaultIntervalCheck = 10 * time.Second
-	defaultName          = "nats"
-)
-
-type HealthChecker interface {
-	SetStatus(dependencyName string, status bool)
-}
-
-type SubscribeHandler func(ctx context.Context, msg *nats.Msg) error
-
-type Config struct {
-	servers    []string
-	consumerID string
-	token      string
-	username   string
-	password   string
-	debug      bool
-	tracing    bool
-	health     struct {
-		checker       HealthChecker
-		intervalCheck time.Duration
-		name          string
-	}
-}
-
-type OptionSetter func(*Config)
-
-func WithToken(token string) OptionSetter {
-	return func(c *Config) { c.token = token }
-}
-
-func WithCredentials(username, password string) OptionSetter {
-	return func(c *Config) {
-		c.username = username
-		c.password = password
-	}
-}
-
-func WithDebug(debug bool) OptionSetter {
-	return func(c *Config) { c.debug = debug }
-}
-
-func WithTracing(tracing bool) OptionSetter {
-	return func(c *Config) { c.tracing = tracing }
-}
-
-// WithHealthChecker sets the checker name and health server for the client.
-// Empty name value sets the default name.
-func WithHealthChecker(name string, hc HealthChecker) OptionSetter {
-	return func(cfg *Config) {
-		cfg.health.checker = hc
-		cfg.health.name = name
-	}
-}
-
-// WithIntervalCheck sets the interval for check availability.
-func WithIntervalCheck(interval time.Duration) OptionSetter {
-	return func(cfg *Config) {
-		cfg.health.intervalCheck = interval
-	}
-}
-
-func NewConfig(servers []string, consumerID string, options ...OptionSetter) *Config {
-	config := &Config{
-		servers:    servers,
-		consumerID: consumerID,
-	}
-
-	for _, option := range options {
-		option(config)
-	}
-
-	if config.health.checker != nil {
-		if config.health.name == "" {
-			config.health.name = defaultName
-		}
-	}
-
-	if config.health.intervalCheck <= 0 {
-		config.health.intervalCheck = defaultIntervalCheck
-	}
-
-	return config
-}
 
 type Client struct {
 	Config *Config
@@ -105,6 +18,7 @@ type Client struct {
 	js     nats.JetStreamContext
 }
 
+// NewClient creates a fully initialized NATS JetStream client and starts background health monitoring.
 func NewClient(ctx context.Context, config *Config) (*Client, error) {
 	options := nats.GetDefaultOptions()
 	options.Servers = config.servers
@@ -116,24 +30,32 @@ func NewClient(ctx context.Context, config *Config) (*Client, error) {
 		options.Password = config.password
 	}
 
-	// Debug handlers
+	// Attach debug handlers if requested
 	setDebugHandlers(&options, config.debug)
 
 	nc, err := options.Connect()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to connect to NATS: %w", err)
 	}
 
+	// Start background availability monitoring
 	checkNatsAvailability(ctx, nc, config)
 
-	js, jetStreamErr := nc.JetStream()
-	if jetStreamErr != nil {
-		return nil, jetStreamErr
+	js, err := nc.JetStream()
+	if err != nil {
+		nc.Close()
+		return nil, fmt.Errorf("failed to create JetStream context: %w", err)
 	}
 
-	return &Client{Config: config, nc: nc, js: js}, nil
+	return &Client{
+		Config: config,
+		nc:     nc,
+		js:     js,
+	}, nil
 }
 
+// Fetch pulls a limited number of messages from a stream using PullSubscribe.
+// The subscription is automatically cleaned up after fetching.
 func (c *Client) Fetch(subject, consumerID string, limit int, opts ...SubscribeOption) (_ []*nats.Msg, err error) {
 	if consumerID == "" {
 		consumerID = c.Config.consumerID
@@ -145,9 +67,8 @@ func (c *Client) Fetch(subject, consumerID string, limit int, opts ...SubscribeO
 	}
 
 	defer func() {
-		errUns := sub.Unsubscribe()
-		if errUns != nil {
-			err = multierror.Append(err, errUns)
+		if unsErr := sub.Unsubscribe(); unsErr != nil {
+			err = multierror.Append(err, unsErr)
 		}
 	}()
 
@@ -156,9 +77,10 @@ func (c *Client) Fetch(subject, consumerID string, limit int, opts ...SubscribeO
 		return nil, errors.Wrap(err, "fetch messages")
 	}
 
-	return messages, err
+	return messages, nil
 }
 
+// PullSubscribe creates a pull-based subscription (consumer) on a stream.
 func (c *Client) PullSubscribe(subject, consumerID string, opts ...SubscribeOption) (*Subscription, error) {
 	if consumerID == "" {
 		consumerID = c.Config.consumerID
@@ -169,15 +91,13 @@ func (c *Client) PullSubscribe(subject, consumerID string, opts ...SubscribeOpti
 		return nil, errors.Wrap(err, "pull subscribe")
 	}
 
-	return sub, err
+	return sub, nil
 }
 
+// Close gracefully shuts down the NATS connection and waits for pending async publishes to complete.
 func (c *Client) Close() error {
+	// Wait for all async publishes to finish
 	<-c.js.PublishAsyncComplete()
-
-	for info := range c.js.Consumers("FOO", nats.MaxWait(10*time.Second)) {
-		fmt.Println("consumer name:", info.Name)
-	}
 
 	if err := c.nc.Flush(); err != nil {
 		return errors.Wrap(err, "nc.Flush")
@@ -190,19 +110,18 @@ func (c *Client) Close() error {
 	return nil
 }
 
+// MessageAttributes returns OpenTelemetry attributes useful for tracing a NATS message.
 func MessageAttributes(msg *nats.Msg) []attribute.KeyValue {
 	var header, meta attribute.KeyValue
 
-	// don't handle errors, because it is not important.
-	hd, err := json.Marshal(msg.Header)
-	if err == nil {
+	// Marshal header (non-critical, ignore errors)
+	if hd, err := json.Marshal(msg.Header); err == nil {
 		header = attribute.Key("nats.message.header").String(string(hd))
 	}
 
-	metadata, msgErr := msg.Metadata()
-	if msgErr == nil {
-		md, jsonErr := json.Marshal(metadata)
-		if jsonErr == nil {
+	// Marshal metadata if available
+	if metadata, err := msg.Metadata(); err == nil {
+		if md, jsonErr := json.Marshal(metadata); jsonErr == nil {
 			meta = attribute.Key("nats.message.metadata").String(string(md))
 		}
 	}
@@ -216,9 +135,10 @@ func MessageAttributes(msg *nats.Msg) []attribute.KeyValue {
 	}
 }
 
+// logDebugNatsConnection logs detailed connection information for debugging.
 func logDebugNatsConnection(c *nats.Conn, msg string) {
 	if c == nil || !c.IsConnected() || c.IsClosed() || c.Status() == nats.CLOSED {
-		slog.Error("no nats connection")
+		slog.Error("no active nats connection")
 		return
 	}
 
@@ -238,36 +158,34 @@ func logDebugNatsConnection(c *nats.Conn, msg string) {
 	log.Info(msg)
 }
 
+// setDebugHandlers attaches debug callbacks to the NATS options when debug mode is enabled.
 func setDebugHandlers(options *nats.Options, debug bool) {
 	if options == nil {
-		slog.Error("no nats options")
+		slog.Error("no nats options provided")
 		return
 	}
 
-	if debug {
-		options.ClosedCB = func(c *nats.Conn) {
-			logDebugNatsConnection(c, "NATS closed callback")
-		}
-		options.ReconnectedCB = func(c *nats.Conn) {
-			logDebugNatsConnection(c, "NATS reconnected callback")
-		}
-		options.DisconnectedErrCB = func(c *nats.Conn, err error) {
-			logDebugNatsConnection(c, "NATS disconnected callback")
-			if err == nil {
-				return
-			}
+	if !debug {
+		return
+	}
 
-			slog.With(slog.String("error", err.Error())).Info("NATS disconnected")
+	options.ClosedCB = func(c *nats.Conn) {
+		logDebugNatsConnection(c, "NATS closed callback")
+	}
+	options.ReconnectedCB = func(c *nats.Conn) {
+		logDebugNatsConnection(c, "NATS reconnected callback")
+	}
+	options.DisconnectedErrCB = func(c *nats.Conn, err error) {
+		logDebugNatsConnection(c, "NATS disconnected callback")
+		if err != nil {
+			slog.With("error", err.Error()).Info("NATS disconnected with error")
 		}
-		options.AsyncErrorCB = func(c *nats.Conn, subscription *nats.Subscription, err error) {
-			logDebugNatsConnection(c, "NATS reconnected callback")
-			if err == nil {
-				return
-			}
-
-			slog.With(slog.String("error", err.Error())).
-				With(slog.String("subject", subscription.Subject)).
-				Info("Async error in subscription")
+	}
+	options.AsyncErrorCB = func(c *nats.Conn, subscription *nats.Subscription, err error) {
+		logDebugNatsConnection(c, "NATS async error callback")
+		if err != nil && subscription != nil {
+			slog.With("error", err.Error(), "subject", subscription.Subject).
+				Info("async error in subscription")
 		}
 	}
 }

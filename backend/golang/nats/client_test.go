@@ -2,91 +2,30 @@ package nats
 
 import (
 	"context"
-	"fmt"
+	"testing"
 
-	"github.com/nats-io/nats.go"
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/errors"
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/tracing"
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/propagation"
-	"go.opentelemetry.io/otel/trace"
+	"github.com/stretchr/testify/assert"
 )
 
-func (c *Client) PublishSync(ctx context.Context, subject string, data []byte, opts ...PublishOption) (err error) {
-	if c.Config.tracing {
-		var span trace.Span
-		ctx, span = tracing.Start(ctx, "PublishSync")
-		defer span.End()
+// This file contains basic smoke tests for the NATS client.
+// For full integration tests you should run a local NATS server (docker-compose or testcontainers).
 
-		tracing.TraceValue(ctx, "subject", subject)
-		tracing.TraceAny(ctx, "data", data)
-	}
-
-	msg := nats.NewMsg(subject)
-	msg.Data = data
-
-	otel.GetTextMapPropagator().Inject(ctx, propagation.HeaderCarrier(msg.Header))
-
-	_, err = c.js.PublishMsg(msg, opts...)
-	if err != nil {
-		return fmt.Errorf("PublishSync: %w", err)
-	}
-
-	return nil
+func TestClient_NewClient(t *testing.T) {
+	// Minimal config for unit test (real tests would use a running NATS server)
+	cfg := NewConfig([]string{"nats://localhost:4222"}, "test-consumer")
+	_, err := NewClient(context.Background(), cfg)
+	// We expect connection error in pure unit test environment
+	assert.Error(t, err)
 }
 
-func (c *Client) SubscribeSync(
-	ctx context.Context,
-	subject, consumerID string,
-	handler SubscribeHandler,
-	opts ...SubscribeOption,
-) error {
-	if consumerID == "" {
-		consumerID = c.Config.consumerID
-	}
+func TestClient_CreateStream(t *testing.T) {
+	// This is a unit test that only validates option application and validation logic.
+	// Real stream creation requires a running NATS JetStream server.
+	client := &Client{} // mock for validation test
 
-	sub, err := c.js.QueueSubscribeSync(subject, consumerID, opts...)
-	if err != nil {
-		return fmt.Errorf("SubscribeSync: %w", err)
-	}
+	err := client.CreateStream("")
+	assert.Error(t, err)
 
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		default:
-		}
-
-		msg, nextMsgErr := sub.NextMsgWithContext(ctx)
-		if nextMsgErr != nil {
-			return errors.Wrap(nextMsgErr, "NextMsgWithContext")
-		}
-
-		var span trace.Span
-		ctx, span = tracing.Start(ctx, "SubscribeSync")
-		tracing.TraceValue(ctx, "subject", subject)
-
-		if msg.Header == nil {
-			msg.Header = make(nats.Header)
-		}
-
-		ctx = otel.GetTextMapPropagator().Extract(ctx, propagation.HeaderCarrier(msg.Header))
-
-		mdTimestamp, mdConsumer := metricsMetadata(msg)
-
-		ObserveDeliveryTimeMs(msg.Subject, mdConsumer, mdTimestamp, false)
-		observer := ObserveProcessingTimeMs(msg.Subject, consumerID, false)
-
-		err = handler(ctx, msg)
-		if err != nil {
-			span.SetAttributes(MessageAttributes(msg)...)
-			span.End()
-
-			return errors.Wrap(err, "process handler")
-		}
-
-		observer(&err)
-
-		span.End()
-	}
+	err = client.CreateStream("test-stream")
+	assert.Error(t, err) // missing subjects
 }
