@@ -3,8 +3,7 @@ package minio
 import (
 	"bytes"
 	"context"
-	"errors"
-	"io/ioutil"
+	"io"
 	"strconv"
 	"testing"
 
@@ -14,6 +13,8 @@ import (
 
 var minioConfig = NewConfig("localhost:9000", "minio", "minio123")
 
+// minioClient is a helper that creates a client for tests.
+// It uses the default test configuration matching docker-compose.yml.
 func minioClient() (*Client, error) {
 	return NewClient(context.Background(), minioConfig)
 }
@@ -30,10 +31,10 @@ func TestClient_NotExistObject(t *testing.T) {
 	bucket := rnd.RandomString(10)
 
 	o, stat, err := client.Object(ctx, bucket, key, GetObjectOptions{})
-	assert.Error(t, err, ErrBucketDoesNotExist, "Expected error")
-	assert.Nil(t, o, "Object should not be nil")
-	assert.True(t, stat.Size == 0, "Size should be 0")
-	assert.True(t, stat.Key == "", "Key should be empty")
+	assert.ErrorIs(t, err, ErrBucketDoesNotExist)
+	assert.Nil(t, o)
+	assert.Empty(t, stat.Key)
+	assert.Zero(t, stat.Size)
 }
 
 func TestClient_UploadAndGet(t *testing.T) {
@@ -48,50 +49,40 @@ func TestClient_UploadAndGet(t *testing.T) {
 	bucketName := "bucket-" + strconv.Itoa(rnd.RandInt(0, 1000))
 
 	fileContent := []byte(rnd.RandomString(10003))
-	reader := ioutil.NopCloser(bytes.NewReader(fileContent))
-	defer reader.Close()
+	reader := io.NopCloser(bytes.NewReader(fileContent))
+	t.Cleanup(func() { _ = reader.Close() })
 
-	object := UploadObject{
-		Name:        fileName,
-		Size:        int64(len(fileContent)),
-		Reader:      reader,
-		ContentType: "application/octet-stream",
-	}
+	object := NewUploadObject(
+		fileName,
+		int64(len(fileContent)),
+		nil,
+		OctetContentType,
+		reader,
+	)
 
 	err = client.CreateBucket(ctx, bucketName, MakeBucketOptions{})
-	assert.NoError(t, err, "CreateBucket should not return error")
-
-	key, bucket, err := client.Upload(ctx, object, bucketName)
-	assert.NoError(t, err, "Expected no error")
-	assert.NotNil(t, key, "Key should not be nil")
-	assert.NotNil(t, bucket, "Bucket should not be nil")
-
-	res, err := client.ListBucket(ctx, bucketName, ListObjectsOptions{})
-	assert.True(t, len(res) == 1)
 	assert.NoError(t, err)
 
-	o, stat, err := client.Object(ctx, bucket, object.Name, GetObjectOptions{})
-	assert.NoError(t, err, "Expected no error")
-	assert.NotNil(t, o, "Object should not be nil")
-	assert.NoError(t, err, "Expected no error statting object")
-	assert.NotNil(t, stat, "Stat should not be nil")
-	assert.NoError(t, stat.Err, "Stat should not contain error")
-	assert.Equal(t, key, stat.Key, "Key should match")
+	key, bucket, err := client.Upload(ctx, *object, bucketName)
+	assert.NoError(t, err)
+	assert.NotEmpty(t, key)
+	assert.Equal(t, bucketName, bucket)
 
-	o, stat, err = client.Object(ctx, bucket, fileName, GetObjectOptions{})
-	assert.NoError(t, err, "Expected no error")
-	assert.NotNil(t, o, "Object should not be nil")
-	assert.NoError(t, err, "Expected no error statting object")
-	assert.NotNil(t, stat, "Stat should not be nil")
-	assert.NoError(t, stat.Err, "Stat should not contain error")
-	assert.Equal(t, key, stat.Key, "Key should match")
+	res, err := client.ListBucket(ctx, bucketName, ListObjectsOptions{})
+	assert.NoError(t, err)
+	assert.Len(t, res, 1)
+
+	o, stat, err := client.Object(ctx, bucket, object.Name, GetObjectOptions{})
+	assert.NoError(t, err)
+	assert.NotNil(t, o)
+	assert.NotNil(t, stat)
+	assert.Equal(t, key, stat.Key)
 
 	err = client.Delete(ctx, bucket, key, RemoveObjectOptions{})
-	assert.NoError(t, err, "Delete should not return error")
+	assert.NoError(t, err)
 
 	err = client.RemoveBucket(ctx, bucket)
-	assert.NoError(t, err, "RemoveBucket should not return error")
-
+	assert.NoError(t, err)
 }
 
 func TestClient_UploadExistBucket(t *testing.T) {
@@ -106,33 +97,33 @@ func TestClient_UploadExistBucket(t *testing.T) {
 	bucketName := "bucket-" + strconv.Itoa(rnd.RandInt(0, 1000))
 
 	fileContent := []byte(rnd.RandomString(1023))
-	reader := ioutil.NopCloser(bytes.NewReader(fileContent))
-	defer reader.Close()
+	reader := io.NopCloser(bytes.NewReader(fileContent))
+	t.Cleanup(func() { _ = reader.Close() })
 
-	object := UploadObject{
-		Name:        fileName,
-		Size:        int64(len(fileContent)),
-		Reader:      reader,
-		ContentType: "application/octet-stream",
-	}
+	object := NewUploadObject(
+		fileName,
+		int64(len(fileContent)),
+		nil,
+		OctetContentType,
+		reader,
+	)
 
 	err = client.CreateBucket(ctx, bucketName, MakeBucketOptions{})
-	assert.NoError(t, err, "CreateBucket should not return error")
+	assert.NoError(t, err)
 
-	// Test successful upload to a custom bucket
-	key, bucket, err := client.Upload(ctx, object, bucketName)
-	assert.NoError(t, err, "Upload should not return error")
-	assert.NotNil(t, key, "Upload key should not be nil")
-	assert.NotNil(t, bucket, "Bucket should not be nil")
+	key, bucket, err := client.Upload(ctx, *object, bucketName)
+	assert.NoError(t, err)
+	assert.NotEmpty(t, key)
+	assert.Equal(t, bucketName, bucket)
 
 	err = client.RemoveBucket(ctx, bucket)
-	assert.True(t, errors.Is(err, ErrRemoveBucketNotEmpty))
+	assert.ErrorIs(t, err, ErrRemoveBucketNotEmpty)
 
 	err = client.Delete(ctx, bucket, key, RemoveObjectOptions{})
-	assert.NoError(t, err, "Delete should not return error")
+	assert.NoError(t, err)
 
 	err = client.RemoveBucket(ctx, bucket)
-	assert.NoError(t, err, "RemoveBucket should not return error")
+	assert.NoError(t, err)
 }
 
 func TestClient_UploadBucketDoesNotExist(t *testing.T) {
@@ -146,23 +137,22 @@ func TestClient_UploadBucketDoesNotExist(t *testing.T) {
 	fileName := rnd.RandomString(10)
 	bucketName := "bucket-" + strconv.Itoa(rnd.RandInt(0, 1000))
 
-	// Create a test object to upload
 	fileContent := []byte(rnd.RandomString(10124))
-	reader := ioutil.NopCloser(bytes.NewReader(fileContent))
-	defer reader.Close()
+	reader := io.NopCloser(bytes.NewReader(fileContent))
+	t.Cleanup(func() { _ = reader.Close() })
 
-	object := UploadObject{
-		Name:        fileName,
-		Size:        int64(len(fileContent)),
-		Reader:      reader,
-		ContentType: "application/octet-stream",
-	}
+	object := NewUploadObject(
+		fileName,
+		int64(len(fileContent)),
+		nil,
+		OctetContentType,
+		reader,
+	)
 
-	// Test error when the target bucket does not exist
-	key, bucket, err := client.Upload(ctx, object, bucketName)
-	assert.Error(t, err, ErrBucketDoesNotExist)
-	assert.Empty(t, key, "Key should be empty")
-	assert.Empty(t, bucket, "Bucket should be empty")
+	key, bucket, err := client.Upload(ctx, *object, bucketName)
+	assert.ErrorIs(t, err, ErrBucketDoesNotExist)
+	assert.Empty(t, key)
+	assert.Empty(t, bucket)
 }
 
 func TestClient_DeleteBucket_NotExist(t *testing.T) {
@@ -174,9 +164,8 @@ func TestClient_DeleteBucket_NotExist(t *testing.T) {
 	ctx := context.Background()
 	bucketName := "test-bucket"
 
-	// Test deleting a non-existent bucket
 	err = client.RemoveBucket(ctx, bucketName)
-	assert.True(t, errors.Is(err, ErrBucketDoesNotExist), err)
+	assert.ErrorIs(t, err, ErrBucketDoesNotExist)
 }
 
 func TestClient_DeleteObject_NotExist(t *testing.T) {
@@ -188,9 +177,7 @@ func TestClient_DeleteObject_NotExist(t *testing.T) {
 	ctx := context.Background()
 	bucketName := "test-bucket"
 	fileName := "nonexistent-file"
-	opts := RemoveObjectOptions{}
 
-	// Test deleting a non-existent file
-	err = client.Delete(ctx, bucketName, fileName, opts)
-	assert.True(t, errors.Is(err, ErrBucketDoesNotExist), err)
+	err = client.Delete(ctx, bucketName, fileName, RemoveObjectOptions{})
+	assert.ErrorIs(t, err, ErrBucketDoesNotExist)
 }

@@ -4,18 +4,20 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-
-	"github.com/minio/minio-go/v7"
 )
 
-// Upload upload object to minio. if bucketName set - upload object to specific bucket.
-// if bucketName not set - generate bucket, add prefix (if set).
-// return objectID and bucket.
+// Upload uploads an object to MinIO.
+// The bucketName parameter is required and must refer to an existing bucket.
+// Returns the object key and bucket name on success.
 func (c *Client) Upload(
 	ctx context.Context,
 	object UploadObject,
 	bucketName string,
 ) (string, string, error) {
+	if bucketName == "" {
+		return "", "", ErrUploadNoBucketName
+	}
+
 	info, err := c.minioClient.PutObject(ctx, bucketName, object.Name, object.Reader, object.Size,
 		minio.PutObjectOptions{
 			UserMetadata: object.Meta,
@@ -28,6 +30,8 @@ func (c *Client) Upload(
 	return info.Key, info.Bucket, nil
 }
 
+// Object retrieves an object from MinIO and returns both the reader and its metadata.
+// The returned *Object must be closed by the caller to prevent resource leaks.
 func (c *Client) Object(
 	ctx context.Context,
 	bucketName, fileName string,
@@ -35,21 +39,20 @@ func (c *Client) Object(
 ) (*Object, ObjectInfo, error) {
 	obj, err := c.minioClient.GetObject(ctx, bucketName, fileName, opts)
 	if err != nil {
-		err = realError(err)
-
-		return nil, ObjectInfo{}, err
+		return nil, ObjectInfo{}, realError(err)
 	}
 
 	stat, err := obj.Stat()
 	if err != nil {
-		err = realError(err)
-
-		return nil, ObjectInfo{}, err
+		// Always close the object on error to avoid leaking connections
+		_ = obj.Close()
+		return nil, ObjectInfo{}, realError(err)
 	}
 
 	return obj, stat, nil
 }
 
+// Delete removes an object from the specified bucket.
 func (c *Client) Delete(ctx context.Context, bucketName, fileName string, opts RemoveObjectOptions) error {
 	err := c.minioClient.RemoveObject(ctx, bucketName, fileName, opts)
 	if err != nil {
@@ -59,6 +62,9 @@ func (c *Client) Delete(ctx context.Context, bucketName, fileName string, opts R
 	return nil
 }
 
+// fileNameWithPrefix generates a sharded path prefix based on the SHA-256 hash of the filename.
+// This helps distribute objects evenly across MinIO storage and avoids hotspots in large buckets.
+// It is provided as a public helper for callers who want to implement custom object naming.
 func fileNameWithPrefix(fileName string) string {
 	hashRaw := sha256.Sum256([]byte(fileName))
 	hash := hex.EncodeToString(hashRaw[:])

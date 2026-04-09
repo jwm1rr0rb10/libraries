@@ -10,6 +10,8 @@ import (
 const minioHealthCheckDuration = 5 * time.Second
 
 var (
+	// minioAvailability tracks whether the MinIO service is reachable.
+	// Value is 1 when available, 0 when unavailable.
 	minioAvailability = metrics.NewGaugeVec(
 		metrics.GaugeOpts{
 			Name: "minio_availability",
@@ -19,12 +21,15 @@ var (
 	)
 )
 
+// checkMinioAvailability starts a background goroutine that periodically checks
+// MinIO health and updates Prometheus-style metrics and an optional external HealthChecker.
 func checkMinioAvailability(ctx context.Context, client *Client, cfg *Config) error {
 	cancelFn, healthErr := client.minioClient.HealthCheck(minioHealthCheckDuration)
 	if healthErr != nil {
 		return healthErr
 	}
 
+	// Set initial state to unavailable until the first successful check
 	minioAvailability.WithLabelValues(cfg.endpoint).Set(0)
 
 	go func() {
@@ -36,10 +41,11 @@ func checkMinioAvailability(ctx context.Context, client *Client, cfg *Config) er
 			case <-ctx.Done():
 				minioAvailability.WithLabelValues(cfg.endpoint).Set(0)
 				cancelFn()
-
 				return
+
 			case <-ticker.C:
-				client.minioClient.BucketExists(ctx, "healthcheck")
+				// Perform a lightweight health check
+				_, _ = client.minioClient.BucketExists(ctx, "healthcheck")
 
 				if !client.minioClient.IsOffline() {
 					minioAvailability.WithLabelValues(cfg.endpoint).Set(1)
@@ -47,7 +53,7 @@ func checkMinioAvailability(ctx context.Context, client *Client, cfg *Config) er
 					if cfg.health.checker != nil {
 						cfg.health.checker.SetStatus(cfg.health.name, true)
 					}
-				} else if client.minioClient.IsOffline() {
+				} else {
 					minioAvailability.WithLabelValues(cfg.endpoint).Set(0)
 
 					if cfg.health.checker != nil {

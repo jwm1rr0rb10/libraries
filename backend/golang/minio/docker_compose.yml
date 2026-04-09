@@ -1,11 +1,13 @@
+# Docker Compose configuration for running a local MinIO instance for development and testing.
+# This file is used to spin up a MinIO server with the same credentials as the test suite.
 version: '3.7'
 
 services:
   minio:
     image: minio/minio:RELEASE.2023-10-16T04-13-43Z
     ports:
-      - "9000:9000"
-      - "9090:9090"
+      - "9000:9000"   # S3 API endpoint
+      - "9090:9090"   # MinIO Console (web UI)
     command: server --console-address ":9090" /data
     environment:
       MINIO_ROOT_USER: minio

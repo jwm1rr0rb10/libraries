@@ -5,8 +5,11 @@ import (
 	"io"
 )
 
+// ContentType represents the MIME type of an uploaded object.
+// Predefined constants are provided for common use cases.
 type ContentType string
 
+// String returns the string representation of the content type.
 func (c ContentType) String() string {
 	return string(c)
 }
@@ -17,6 +20,7 @@ const (
 	ImageWebPContentType ContentType = "image/webp"
 )
 
+// UploadObject holds all information needed to upload a single object to MinIO.
 type UploadObject struct {
 	Name        string
 	Size        int64
@@ -25,6 +29,7 @@ type UploadObject struct {
 	Reader      io.Reader
 }
 
+// NewUploadObject is a convenient constructor for UploadObject.
 func NewUploadObject(
 	name string,
 	size int64,
@@ -41,6 +46,7 @@ func NewUploadObject(
 	}
 }
 
+// String returns a human-readable summary of the upload object (useful for logging).
 func (o UploadObject) String() string {
 	return fmt.Sprintf("Name: %s, Size: %d, ContentType: %s", o.Name, o.Size, o.ContentType)
 }
