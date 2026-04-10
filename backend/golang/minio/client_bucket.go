@@ -3,6 +3,8 @@ package minio
 import (
 	"context"
 	"errors"
+
+	"github.com/minio/minio-go/v7"
 )
 
 // ListBucket returns a list of all objects in the given bucket.

@@ -2,6 +2,8 @@ package minio
 
 import (
 	"errors"
+
+	"github.com/minio/minio-go/v7"
 )
 
 // Type aliases for the underlying minio-go types.

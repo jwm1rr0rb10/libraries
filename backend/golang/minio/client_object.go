@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+
+	"github.com/minio/minio-go/v7"
 )
 
 // Upload uploads an object to MinIO.
