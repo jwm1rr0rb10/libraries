@@ -4,7 +4,7 @@ import (
 	"errors"
 	"strings"
 
-	gRPCCommon "github.com/jwm1rr0rb10/contracts/gen/go/common/filter/v1"
+	gRPCCommon "github.com/jwm1rr0rb10/kline_contract/gen/go/common/filter/v1"
 	"github.com/jwm1rr0rb10/libraries/backend/golang/sfqb"
 	"github.com/jwm1rr0rb10/libraries/backend/golang/sfqb/sfqb_rqp"
 )
