@@ -34,6 +34,8 @@ type GRPCConnectionMonitor struct {
 	cancel      context.CancelFunc
 }
 
+const defaultPingTimer = 5 * time.Second
+
 // NewGRPCConnectionMonitor creates a new monitor.
 func NewGRPCConnectionMonitor(
 	service GRPCService,
@@ -41,6 +43,10 @@ func NewGRPCConnectionMonitor(
 	serviceFrom string,
 	serviceTo string,
 ) *GRPCConnectionMonitor {
+	if pingTimer <= 0 {
+		pingTimer = defaultPingTimer
+	}
+
 	return &GRPCConnectionMonitor{
 		service:     service,
 		pingTimer:   pingTimer,
@@ -56,6 +62,10 @@ func (s *GRPCConnectionMonitor) IsAvailable() bool {
 
 // Start begins health checks.
 func (s *GRPCConnectionMonitor) Start(ctx context.Context) {
+	if s.cancel != nil {
+		return
+	}
+
 	ctx, cancel := context.WithCancel(ctx)
 	s.cancel = cancel
 

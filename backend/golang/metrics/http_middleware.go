@@ -1,12 +1,17 @@
 package metrics
 
 import (
+	"bufio"
+	"errors"
+	"net"
 	"net/http"
 	"strconv"
 	"time"
 )
 
 var (
+	errHijackNotSupported = errors.New("metrics: response writer does not support hijacking")
+
 	httpRequestsTotal = NewCounterVec(
 		CounterOpts{
 			Name: "http_requests_total",
@@ -36,13 +41,22 @@ func measureHTTPRequest(method, statusCode string, start time.Time) {
 func RequestDurationMetricHTTPMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		rw := &responseWriter{ResponseWriter: w, status: http.StatusOK}
+		rw := &responseWriter{ResponseWriter: w}
 
 		defer func() {
 			if rec := recover(); rec != nil {
-				rw.status = http.StatusInternalServerError
+				if rw.status == 0 {
+					rw.status = http.StatusInternalServerError
+				}
+				measureHTTPRequest(r.Method, strconv.Itoa(rw.status), start)
+				panic(rec)
 			}
-			measureHTTPRequest(r.Method, strconv.Itoa(rw.status), start)
+
+			status := rw.status
+			if status == 0 {
+				status = http.StatusOK
+			}
+			measureHTTPRequest(r.Method, strconv.Itoa(status), start)
 		}()
 
 		next.ServeHTTP(rw, r)
@@ -53,6 +67,24 @@ func RequestDurationMetricHTTPMiddleware(next http.Handler) http.Handler {
 type responseWriter struct {
 	http.ResponseWriter
 	status int
+}
+
+func (rw *responseWriter) Unwrap() http.ResponseWriter {
+	return rw.ResponseWriter
+}
+
+func (rw *responseWriter) Flush() {
+	if flusher, ok := rw.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}
+
+func (rw *responseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	hijacker, ok := rw.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, errHijackNotSupported
+	}
+	return hijacker.Hijack()
 }
 
 func (rw *responseWriter) WriteHeader(code int) {

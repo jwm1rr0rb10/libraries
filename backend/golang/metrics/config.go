@@ -23,6 +23,11 @@ type Config struct {
 	readHeaderTimeout time.Duration
 }
 
+// Address returns the configured listen address in host:port format.
+func (c *Config) Address() string {
+	return c.address
+}
+
 // Validate checks if the configuration is valid.
 func (c *Config) Validate() error {
 	if c.port == 0 {

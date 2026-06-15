@@ -20,8 +20,9 @@ var ErrNewExporter = errors.New("failed to create OTLP exporter")
 // New initializes OpenTelemetry tracing with an OTLP HTTP exporter.
 func New(params ...ConfigParam) (trace.TracerProvider, error) {
 	cfg := &config{
-		host: defaultHost,
-		port: defaultPort,
+		host:     defaultHost,
+		port:     defaultPort,
+		insecure: true,
 	}
 	for _, param := range params {
 		param(cfg)
@@ -31,10 +32,14 @@ func New(params ...ConfigParam) (trace.TracerProvider, error) {
 		return nil, err
 	}
 
-	client := otlptracehttp.NewClient(
-		otlptracehttp.WithEndpoint(cfg.host+":"+cfg.port),
-		otlptracehttp.WithInsecure(),
-	)
+	clientOptions := []otlptracehttp.Option{
+		otlptracehttp.WithEndpoint(cfg.host + ":" + cfg.port),
+	}
+	if cfg.insecure {
+		clientOptions = append(clientOptions, otlptracehttp.WithInsecure())
+	}
+
+	client := otlptracehttp.NewClient(clientOptions...)
 
 	exporter, err := otlptrace.New(context.Background(), client)
 	if err != nil {

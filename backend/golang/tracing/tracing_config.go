@@ -18,6 +18,7 @@ const (
 type config struct {
 	host           string
 	port           string
+	insecure       bool
 	serviceID      string
 	serviceName    string
 	serviceVersion string
@@ -60,4 +61,10 @@ func WithServiceVersion(version string) ConfigParam {
 
 func WithEnvName(env string) ConfigParam {
 	return func(c *config) { c.envName = env }
+}
+
+// WithInsecure enables or disables insecure OTLP HTTP transport.
+// Defaults to true for local collectors such as localhost:4318.
+func WithInsecure(insecure bool) ConfigParam {
+	return func(c *config) { c.insecure = insecure }
 }

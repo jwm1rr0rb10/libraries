@@ -17,6 +17,9 @@ type Server struct {
 
 // NewServer initializes a new metrics server.
 func NewServer(cfg *Config) (*Server, error) {
+	if cfg == nil {
+		return nil, fmt.Errorf("invalid metrics config: %w", ErrNilConfig)
+	}
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid metrics config: %w", err)
 	}
@@ -54,7 +57,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if err := s.httpServer.Shutdown(shutdownCtx); err != nil {
 			return fmt.Errorf("metrics server shutdown failed: %w", err)
 		}
-		return ctx.Err()
+		return nil
 	}
 }
 

@@ -1,8 +1,8 @@
 package tracing
 
 import (
+	"fmt"
 	"net/http"
-	"sync"
 
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -10,38 +10,24 @@ import (
 	"google.golang.org/grpc"
 )
 
-// instrumentedHandlers caches the wrapped otelhttp handlers per unique "METHOD /path".
-var instrumentedHandlers sync.Map
-
 // Middleware adds OpenTelemetry tracing to HTTP handlers.
-// Span name = "METHOD /path". Handler is cached for performance.
+// Span name format: "METHOD /path".
 func Middleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		uri := r.URL.Path
-		if uri == "" {
-			uri = r.RequestURI
-		}
-		operation := r.Method + " " + uri
-
-		if h, ok := instrumentedHandlers.Load(operation); ok {
-			h.(http.Handler).ServeHTTP(w, r)
-			return
-		}
-
-		h := otelhttp.NewHandler(
-			next,
-			operation,
-			otelhttp.WithPropagators(otel.GetTextMapPropagator()),
-		)
-
-		instrumentedHandlers.Store(operation, h)
-		h.ServeHTTP(w, r)
-	})
+	return otelhttp.NewHandler(
+		next,
+		"http",
+		otelhttp.WithPropagators(otel.GetTextMapPropagator()),
+		otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string {
+			path := r.URL.Path
+			if path == "" {
+				path = r.RequestURI
+			}
+			return fmt.Sprintf("%s %s", r.Method, path)
+		}),
+	)
 }
 
-// ====================== gRPC Tracing (new StatsHandler API) ======================
-
-// WithServerTracing return option for gRPC-server with full OpenTelemetry tracing.
+// WithServerTracing returns a gRPC server option with OpenTelemetry tracing.
 func WithServerTracing() grpc.ServerOption {
 	return grpc.StatsHandler(
 		otelgrpc.NewServerHandler(
@@ -50,7 +36,7 @@ func WithServerTracing() grpc.ServerOption {
 	)
 }
 
-// WithClientTracing return option for gRPC-клиента with full OpenTelemetry tracing.
+// WithClientTracing returns a gRPC client option with OpenTelemetry tracing.
 func WithClientTracing() grpc.DialOption {
 	return grpc.WithStatsHandler(
 		otelgrpc.NewClientHandler(
@@ -59,7 +45,7 @@ func WithClientTracing() grpc.DialOption {
 	)
 }
 
-// WithAllTracing — useful func for server(using recommendation).
+// WithAllTracing returns the recommended tracing options for a gRPC server.
 func WithAllTracing() []grpc.ServerOption {
 	return []grpc.ServerOption{WithServerTracing()}
 }
