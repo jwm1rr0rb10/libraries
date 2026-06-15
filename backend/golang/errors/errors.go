@@ -37,6 +37,29 @@ func (m multiError) Error() string {
 	return b.String()
 }
 
+func (m multiError) Format(s fmt.State, verb rune) {
+	switch verb {
+	case 'v':
+		if s.Flag('+') {
+			if len(m) == 1 {
+				fmt.Fprintf(s, "%+v", m[0])
+				return
+			}
+
+			for i, err := range m {
+				if i > 0 {
+					fmt.Fprint(s, "\n")
+				}
+				fmt.Fprint(s, "  - ")
+				fmt.Fprintf(s, "%+v", err)
+			}
+			return
+		}
+	}
+
+	fmt.Fprint(s, m.Error())
+}
+
 func (m multiError) Unwrap() []error { return m }
 
 // New creates a new error with the given message (never returns nil).
@@ -68,26 +91,35 @@ func Wrapf(err error, format string, args ...any) error {
 }
 
 // Append combines multiple errors into a multi-error.
+// Nested multi-errors and joined errors are flattened.
 // Returns nil if all errors are nil.
 func Append(err error, errs ...error) error {
 	return joinNonNil(append([]error{err}, errs...)...)
 }
 
-// Join is an alias for errors.Join (stdlib).
+// Join combines multiple errors into a multi-error.
+// Nested multi-errors and joined errors are flattened.
+// Returns nil if all errors are nil.
 func Join(errs ...error) error {
-	return errors.Join(errs...)
+	return joinNonNil(errs...)
 }
 
-// Flatten returns a single error if the multi-error contains only one error.
+// Flatten returns a single error if err contains only one underlying error.
 // Otherwise returns the multi-error unchanged.
 func Flatten(err error) error {
 	if err == nil {
 		return nil
 	}
-	if m, ok := err.(multiError); ok && len(m) == 1 {
-		return m[0]
+
+	errs := extractErrors(err)
+	switch len(errs) {
+	case 0:
+		return nil
+	case 1:
+		return errs[0]
+	default:
+		return joinNonNil(errs...)
 	}
-	return err
 }
 
 // Prefix adds the same prefix to every error inside err
@@ -97,29 +129,29 @@ func Prefix(err error, prefix string) error {
 		return nil
 	}
 
-	// If it's already a multi-error, prefix every inner error
-	if m, ok := err.(multiError); ok {
-		newErrs := make(multiError, len(m))
-		for i, e := range m {
-			newErrs[i] = Wrap(e, prefix)
-		}
-		return newErrs
+	errs := extractErrors(err)
+	if len(errs) == 0 {
+		return nil
 	}
 
-	// Single error
-	return Wrap(err, prefix)
+	prefixed := make([]error, len(errs))
+	for i, e := range errs {
+		prefixed[i] = Wrap(e, prefix)
+	}
+
+	return joinNonNil(prefixed...)
 }
 
 // Errors returns the list of underlying errors.
-// If err is not a multi-error, returns a single-element slice.
+// Nested multi-errors and joined errors are flattened.
+// If err is a single error, returns a single-element slice.
 func Errors(err error) []error {
-	if err == nil {
-		return nil
-	}
-	if m, ok := err.(multiError); ok {
-		return m
-	}
-	return []error{err}
+	return extractErrors(err)
+}
+
+// Count returns the number of underlying errors contained in err.
+func Count(err error) int {
+	return len(extractErrors(err))
 }
 
 // WithMessage adds msg as a sibling error.
@@ -136,14 +168,36 @@ func Unwrap(err error) error        { return errors.Unwrap(err) }
 func Is(err, target error) bool     { return errors.Is(err, target) }
 func As(err error, target any) bool { return errors.As(err, target) }
 
+// extractErrors returns the flattened list of errors contained in err.
+func extractErrors(err error) []error {
+	if err == nil {
+		return nil
+	}
+
+	if m, ok := err.(multiError); ok {
+		return append([]error(nil), m...)
+	}
+
+	if u, ok := err.(interface{ Unwrap() []error }); ok {
+		if errs := u.Unwrap(); len(errs) > 0 {
+			return append([]error(nil), errs...)
+		}
+	}
+
+	return []error{err}
+}
+
 // joinNonNil is the internal helper that builds our multiError.
 func joinNonNil(errs ...error) error {
 	var nonNil []error
 	for _, err := range errs {
-		if err != nil {
-			nonNil = append(nonNil, err)
+		for _, extracted := range extractErrors(err) {
+			if extracted != nil {
+				nonNil = append(nonNil, extracted)
+			}
 		}
 	}
+
 	switch len(nonNil) {
 	case 0:
 		return nil
