@@ -15,8 +15,13 @@ func ContextWithLogger(ctx context.Context, l *slog.Logger) context.Context {
 
 // loggerFromContext retrieves the logger from the context or returns the default.
 func loggerFromContext(ctx context.Context) *slog.Logger {
-	if l, ok := ctx.Value(ctxLogger{}).(*slog.Logger); ok {
+	if ctx == nil {
+		return slog.Default()
+	}
+
+	if l, ok := ctx.Value(ctxLogger{}).(*slog.Logger); ok && l != nil {
 		return l
 	}
+
 	return slog.Default()
 }
