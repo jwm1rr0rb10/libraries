@@ -1,5 +1,11 @@
 package apperror
 
+import (
+	"context"
+
+	"go.opentelemetry.io/otel/trace"
+)
+
 // NewInternalError creates a new internal system error.
 func NewInternalError(systemCode string, options ...Option) *AppError {
 	return newAppError(errInternalSystemCode, systemCode, options...)
@@ -66,4 +72,13 @@ func WithFields(fields ErrorFields) Option {
 // WithTraceID manually sets a trace ID.
 func WithTraceID(traceID string) Option {
 	return func(ae *AppError) { ae.TraceID = traceID }
+}
+
+// WithTrace extracts the OpenTelemetry trace ID from context during construction.
+func WithTrace(ctx context.Context) Option {
+	return func(ae *AppError) {
+		if span := trace.SpanContextFromContext(ctx); span.HasTraceID() {
+			ae.TraceID = span.TraceID().String()
+		}
+	}
 }

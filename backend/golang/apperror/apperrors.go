@@ -25,6 +25,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"go.opentelemetry.io/otel/trace"
@@ -45,10 +46,38 @@ type AppError struct {
 	TraceID    string      `json:"trace_id,omitempty"`
 }
 
-// WithFields attaches field-level details (chaining friendly).
+// clone returns a shallow copy safe for chaining without mutating the original.
+func (e *AppError) clone() *AppError {
+	if e == nil {
+		return nil
+	}
+
+	fields := make(ErrorFields, len(e.Fields))
+	for k, v := range e.Fields {
+		fields[k] = v
+	}
+
+	return &AppError{
+		Err:        e.Err,
+		Message:    e.Message,
+		Domain:     e.Domain,
+		SystemCode: e.SystemCode,
+		Type:       e.Type,
+		Code:       e.Code,
+		Fields:     fields,
+		TraceID:    e.TraceID,
+	}
+}
+
+// WithFields returns a copy with field-level details attached.
 func (e *AppError) WithFields(fields ErrorFields) *AppError {
-	e.Fields = fields
-	return e
+	if e == nil {
+		return nil
+	}
+
+	copied := e.clone()
+	copied.Fields = fields
+	return copied
 }
 
 // newAppError is the internal constructor.
@@ -90,13 +119,16 @@ func (e *AppError) Error() string {
 
 	if len(e.Fields) > 0 {
 		b.WriteString(" | fields: ")
-		first := true
-		for k, v := range e.Fields {
-			if !first {
+		keys := make([]string, 0, len(e.Fields))
+		for k := range e.Fields {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for i, k := range keys {
+			if i > 0 {
 				b.WriteString(", ")
 			}
-			fmt.Fprintf(&b, "%s=%s", k, v)
-			first = false
+			fmt.Fprintf(&b, "%s=%s", k, e.Fields[k])
 		}
 	}
 
@@ -107,12 +139,17 @@ func (e *AppError) Error() string {
 	return b.String()
 }
 
-// WithTrace attaches OpenTelemetry trace ID.
+// WithTrace returns a copy with the OpenTelemetry trace ID attached.
 func (e *AppError) WithTrace(ctx context.Context) *AppError {
-	if span := trace.SpanContextFromContext(ctx); span.HasTraceID() {
-		e.TraceID = span.TraceID().String()
+	if e == nil {
+		return nil
 	}
-	return e
+
+	copied := e.clone()
+	if span := trace.SpanContextFromContext(ctx); span.HasTraceID() {
+		copied.TraceID = span.TraceID().String()
+	}
+	return copied
 }
 
 // Unwrap supports errors.Unwrap.
@@ -141,9 +178,15 @@ func (e *AppError) As(target any) bool {
 	return false
 }
 
+// MarshalJSON implements json.Marshaler.
+func (e *AppError) MarshalJSON() ([]byte, error) {
+	type alias AppError
+	return json.Marshal((*alias)(e))
+}
+
 // Marshal returns JSON representation (without wrapped Err).
 func (e *AppError) Marshal() []byte {
-	bytes, err := json.Marshal(e)
+	bytes, err := e.MarshalJSON()
 	if err != nil {
 		return nil
 	}
