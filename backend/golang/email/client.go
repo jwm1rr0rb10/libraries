@@ -11,18 +11,29 @@ import (
 // Client is the interface for the email client.
 // Use it everywhere you need to send emails (perfect for tests and dependency injection).
 type Client interface {
+	// Send delivers a validated email message.
+	Send(msg Message) error
+
 	// SendEmail sends an HTML email.
 	// fromName / toName are the display names of the sender and recipient respectively.
 	SendEmail(subject, fromName, fromAddr, content, toName, toAddr string) error
 }
 
+type mailDialer interface {
+	DialAndSend(msgs ...*gomail.Message) error
+}
+
+type gomailDialer struct {
+	d *gomail.Dialer
+}
+
+func (g *gomailDialer) DialAndSend(msgs ...*gomail.Message) error {
+	return g.d.DialAndSend(msgs...)
+}
+
 // client is the private implementation (not exported).
 type client struct {
-	host      string
-	port      int
-	username  string // SMTP username (usually the email address)
-	password  string
-	tlsConfig *tls.Config
+	dialer mailDialer
 }
 
 // NewClient creates a client with secure default settings.
@@ -37,39 +48,58 @@ func NewClient(host, username, password string, port int) Client {
 // NewClientWithTLS creates a client and allows you to pass a custom tls.Config
 // (useful for self-signed certificates or special TLS requirements).
 func NewClientWithTLS(host, username, password string, port int, tlsConfig *tls.Config) Client {
-	if tlsConfig == nil {
-		tlsConfig = &tls.Config{
-			InsecureSkipVerify: false, // Important: secure by default
-		}
-	}
+	tlsConfig = secureTLSConfig(host, tlsConfig)
+
+	d := gomail.NewDialer(host, port, username, password)
+	d.TLSConfig = tlsConfig
 
 	return &client{
-		host:      host,
-		port:      port,
-		username:  username,
-		password:  password,
-		tlsConfig: tlsConfig,
+		dialer: &gomailDialer{d: d},
 	}
 }
 
-// SendEmail sends the email message.
-func (c *client) SendEmail(subject, fromName, fromAddr, content, toName, toAddr string) error {
-	m := gomail.NewMessage()
+func secureTLSConfig(host string, tlsConfig *tls.Config) *tls.Config {
+	if tlsConfig == nil {
+		return &tls.Config{
+			MinVersion: tls.VersionTLS12,
+			ServerName: host,
+		}
+	}
 
-	// Correct way to set name + address (this was the main bug in the original code)
-	m.SetAddressHeader("From", fromAddr, fromName)
-	m.SetAddressHeader("To", toAddr, toName)
+	cloned := tlsConfig.Clone()
+	if cloned.ServerName == "" {
+		cloned.ServerName = host
+	}
+	if cloned.MinVersion == 0 {
+		cloned.MinVersion = tls.VersionTLS12
+	}
 
-	m.SetHeader("Subject", subject)
-	m.SetBody("text/html", content)
+	return cloned
+}
 
-	// Configure SMTP connection
-	d := gomail.NewDialer(c.host, c.port, c.username, c.password)
-	d.TLSConfig = c.tlsConfig
+// Send delivers the email message.
+func (c *client) Send(msg Message) error {
+	gm, err := msg.toGomailMessage()
+	if err != nil {
+		return err
+	}
 
-	if err := d.DialAndSend(m); err != nil {
-		return fmt.Errorf("failed to send email to %s: %w", toAddr, err)
+	if err := c.dialer.DialAndSend(gm); err != nil {
+		recipient := firstRecipient(msg.To)
+		return fmt.Errorf("failed to send email to %s: %w", recipient, err)
 	}
 
 	return nil
+}
+
+// SendEmail sends the email message using the legacy positional API.
+func (c *client) SendEmail(subject, fromName, fromAddr, content, toName, toAddr string) error {
+	return c.Send(messageFromLegacy(subject, fromName, fromAddr, content, toName, toAddr))
+}
+
+func firstRecipient(to []Address) string {
+	if len(to) == 0 {
+		return ""
+	}
+	return to[0].Email
 }
