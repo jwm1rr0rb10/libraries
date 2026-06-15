@@ -1,6 +1,6 @@
 package array
 
-import "github.com/ogamor69wm1rr0rb/libraries/backend/golang/errors"
+import "github.com/jwm1rr0rb10/libraries/backend/golang/errors"
 
 // Chunk splits a slice into chunks of the specified size.
 func Chunk[T any](s []T, size int) [][]T {

@@ -11,7 +11,8 @@ import (
 )
 
 const (
-	defaultRateLimitPerIP    = 10              // Max connection per sec.
+	defaultRateLimitPerIP    = 10              // Max connections per second before PoW is required.
+	defaultRateLimitBan      = 20              // Max connections per second before IP is banned.
 	defaultInitialDifficulty = 4               // Start difficulty PoW(0000).
 	maxDifficulty            = 8               // Max Difficulty PoW.
 	banDuration              = 1 * time.Minute // Ban Duration (reduced for testing/demo).
@@ -235,17 +236,17 @@ func (r *RateLimiter) checkAndUpdateRate(ip string) (bool, bool) {
 	// Connection within the same second
 	counter.count++
 
-	// Check if limit exceeded
-	if counter.count > defaultRateLimitPerIP {
-		// Ban the IP
+	if counter.count > defaultRateLimitBan {
 		r.bannedIPs[ip] = now.Add(banDuration)
-		// Remove the counter as the IP is now banned
 		delete(r.connectionsPerIP, ip)
-		return false, true // Don't allow, Ban
+		return false, true
 	}
 
-	// Rate limit is okay for now
-	return true, false // Allow, don't ban
+	if counter.count > defaultRateLimitPerIP {
+		return false, false
+	}
+
+	return true, false
 }
 
 // increaseDifficulty increases PoW difficulty for an IP.

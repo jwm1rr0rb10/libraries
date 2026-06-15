@@ -27,17 +27,17 @@ func NewV7() (UUID, error) {
 	var u UUID
 	now := time.Now().UnixMilli()
 
-	// 48-bit timestamp (big-endian)
 	binary.BigEndian.PutUint64(u[0:8], uint64(now)<<16)
 
-	// Version 7 and variant bits
-	u[6] = 0x70
-	u[8] = 0x80
-
-	// 62 random bits
-	if _, err := rand.Read(u[6:]); err != nil {
+	var random [10]byte
+	if _, err := rand.Read(random[:]); err != nil {
 		return UUID{}, fmt.Errorf("db: failed to generate v7: %w", err)
 	}
+
+	u[6] = 0x70 | (random[0] & 0x0f)
+	u[7] = random[1]
+	u[8] = 0x80 | (random[2] & 0x3f)
+	copy(u[9:], random[3:])
 
 	return u, nil
 }

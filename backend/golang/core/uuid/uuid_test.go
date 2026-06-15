@@ -3,19 +3,49 @@ package uuid_test
 import (
 	"testing"
 
-	"trade/app/pkg/core/uuid/db"
-	"trade/app/pkg/core/uuid/network"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/core/uuid/db"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/core/uuid/network"
 )
+
+func TestDBUUIDCompliance(t *testing.T) {
+	v4, err := db.NewV4()
+	if err != nil {
+		t.Fatalf("DB UUIDv4 failed: %v", err)
+	}
+	if v4[6]&0xf0 != 0x40 {
+		t.Fatal("DB UUIDv4 version mismatch")
+	}
+
+	v7, err := db.NewV7()
+	if err != nil {
+		t.Fatalf("DB UUIDv7 failed: %v", err)
+	}
+	if v7[6]&0xf0 != 0x70 {
+		t.Fatal("DB UUIDv7 version mismatch")
+	}
+}
+
+func TestNetworkUUIDCompliance(t *testing.T) {
+	v4 := network.NewV4()
+	if v4[6]&0xf0 != 0x40 {
+		t.Fatal("Network UUIDv4 version mismatch")
+	}
+
+	v7 := network.NewV7()
+	if v7[6]&0xf0 != 0x70 {
+		t.Fatal("Network UUIDv7 version mismatch")
+	}
+}
 
 func BenchmarkDBv4(b *testing.B) {
 	for i := 0; i < b.N; i++ {
-		db.NewV4()
+		_, _ = db.NewV4()
 	}
 }
 
 func BenchmarkDBv7(b *testing.B) {
 	for i := 0; i < b.N; i++ {
-		db.NewV7()
+		_, _ = db.NewV7()
 	}
 }
 
@@ -28,18 +58,5 @@ func BenchmarkNetworkv4(b *testing.B) {
 func BenchmarkNetworkv7(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		network.NewV7()
-	}
-}
-
-func TestUUIDCompliance(t *testing.T) {
-	// Test DB UUIDv4
-	if _, err := db.NewV4(); err != nil {
-		t.Errorf("DB UUIDv4 failed: %v", err)
-	}
-
-	// Test Network UUIDv7
-	id := network.NewV7()
-	if id[6]&0xf0 != 0x70 {
-		t.Error("Network UUIDv7 version mismatch")
 	}
 }

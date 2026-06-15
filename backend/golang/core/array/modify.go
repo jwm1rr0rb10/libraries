@@ -3,7 +3,7 @@ package array
 import (
 	"slices"
 
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/errors"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/errors"
 )
 
 // RemoveByValue removes the first occurrence of a value from a slice.
