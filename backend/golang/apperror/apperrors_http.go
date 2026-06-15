@@ -31,20 +31,7 @@ func FromError(err error) (*AppError, bool) {
 
 // HTTPError returns a copy of the AppError (implements httperror interface).
 func (e *AppError) HTTPError() *AppError {
-	if e == nil {
-		return nil
-	}
-
-	return newAppError(
-		e.Type,
-		e.SystemCode,
-		WithCode(e.Code),
-		WithMessage(e.Message),
-		WithDomain(e.Domain),
-		WithErr(e.Err),
-		WithFields(e.Fields),
-		WithTraceID(e.TraceID),
-	)
+	return e.clone()
 }
 
 // HTTPStatus returns the HTTP status code for this error.

@@ -3,7 +3,6 @@ package apperror
 import (
 	"strconv"
 
-	"github.com/golang/protobuf/proto"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -14,13 +13,14 @@ func (e *AppError) GRPCStatus() *status.Status {
 	code := e.grpcCode()
 	st := status.New(code, e.Message)
 
-	details := []proto.Message{e.errorInfo()}
+	var withDetails *status.Status
+	var err error
 
 	if len(e.Fields) > 0 {
-		details = append(details, e.fieldDetails())
+		withDetails, err = st.WithDetails(e.errorInfo(), e.fieldDetails())
+	} else {
+		withDetails, err = st.WithDetails(e.errorInfo())
 	}
-
-	withDetails, err := st.WithDetails(details...)
 	if err != nil {
 		return st
 	}
@@ -46,7 +46,7 @@ func (e *AppError) grpcCode() codes.Code {
 	}
 }
 
-func (e *AppError) fieldDetails() proto.Message {
+func (e *AppError) fieldDetails() *errdetails.BadRequest {
 	br := &errdetails.BadRequest{}
 	for k, v := range e.Fields {
 		br.FieldViolations = append(br.FieldViolations, &errdetails.BadRequest_FieldViolation{
@@ -57,10 +57,15 @@ func (e *AppError) fieldDetails() proto.Message {
 	return br
 }
 
-func (e *AppError) errorInfo() proto.Message {
+func (e *AppError) errorInfo() *errdetails.ErrorInfo {
+	metadata := make(map[string]string)
+	if e.TraceID != "" {
+		metadata["trace_id"] = e.TraceID
+	}
+
 	return &errdetails.ErrorInfo{
 		Reason:   e.SystemCode + "-" + strconv.FormatUint(uint64(e.Code), 10),
 		Domain:   e.Domain,
-		Metadata: make(map[string]string),
+		Metadata: metadata,
 	}
 }

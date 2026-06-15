@@ -12,54 +12,95 @@ import (
 // ErrorInfoFromDetails calls the matching handler based on ErrorInfo.Reason.
 func ErrorInfoFromDetails(sErr *status.Status, reasonHandlers map[string]func() error) error {
 	for _, detail := range sErr.Details() {
-		if dt, ok := detail.(*errdetails.ErrorInfo); ok {
-			for reason, handler := range reasonHandlers {
-				if dt.Reason == reason {
-					return handler()
-				}
-			}
+		info, ok := detail.(*errdetails.ErrorInfo)
+		if !ok {
+			continue
+		}
+
+		if handler, ok := reasonHandlers[info.Reason]; ok {
+			return handler()
 		}
 	}
+
 	return nil
 }
 
 // FromGRPCStatus reconstructs *AppError from gRPC status (best-effort).
-// Uses ErrorInfo to restore SystemCode, Code, Domain and Type.
+// Uses ErrorInfo to restore SystemCode, Code, Domain, Type and BadRequest fields.
 func FromGRPCStatus(s *status.Status) (*AppError, bool) {
+	if s == nil {
+		return nil, false
+	}
+
+	var (
+		info   *errdetails.ErrorInfo
+		fields ErrorFields
+	)
+
 	for _, detail := range s.Details() {
-		if info, ok := detail.(*errdetails.ErrorInfo); ok {
-			// Reason format: "SYSTEMCODE-CODE"
-			var code uint32
-			// simple parse (you can extend if needed)
-			if len(info.Reason) > 0 {
-				// ignore parse error for safety
-				fmt.Sscanf(info.Reason[strings.LastIndex(info.Reason, "-")+1:], "%d", &code)
+		switch dt := detail.(type) {
+		case *errdetails.ErrorInfo:
+			info = dt
+		case *errdetails.BadRequest:
+			if len(dt.FieldViolations) > 0 {
+				fields = make(ErrorFields, len(dt.FieldViolations))
+				for _, violation := range dt.FieldViolations {
+					fields[violation.Field] = violation.Description
+				}
 			}
-
-			ae := &AppError{
-				Message:    s.Message(),
-				SystemCode: strings.Split(info.Reason, "-")[0],
-				Code:       code,
-				Domain:     info.Domain,
-				Type:       errInternalSystemCode, // default, can be improved by mapping
-			}
-
-			// Try to guess Type from gRPC code
-			switch s.Code() {
-			case codes.NotFound:
-				ae.Type = errNotFoundCode
-			case codes.Unauthenticated:
-				ae.Type = errUnauthorizedCode
-			case codes.PermissionDenied:
-				ae.Type = errForbiddenCode
-			case codes.FailedPrecondition:
-				ae.Type = errConditionFailedCode
-			case codes.InvalidArgument:
-				ae.Type = errBadRequestCode
-			}
-
-			return ae, true
 		}
 	}
-	return nil, false
+
+	if info == nil {
+		return nil, false
+	}
+
+	systemCode, code := parseReason(info.Reason)
+
+	ae := &AppError{
+		Message:    s.Message(),
+		SystemCode: systemCode,
+		Code:       code,
+		Domain:     info.Domain,
+		Fields:     fields,
+		Type:       typeFromGRPCCode(s.Code()),
+	}
+
+	if traceID := info.Metadata["trace_id"]; traceID != "" {
+		ae.TraceID = traceID
+	}
+
+	return ae, true
+}
+
+func parseReason(reason string) (systemCode string, code uint32) {
+	if reason == "" {
+		return "", 0
+	}
+
+	idx := strings.LastIndex(reason, "-")
+	if idx <= 0 {
+		return reason, 0
+	}
+
+	systemCode = reason[:idx]
+	_, _ = fmt.Sscanf(reason[idx+1:], "%d", &code)
+	return systemCode, code
+}
+
+func typeFromGRPCCode(code codes.Code) Type {
+	switch code {
+	case codes.NotFound:
+		return errNotFoundCode
+	case codes.Unauthenticated:
+		return errUnauthorizedCode
+	case codes.PermissionDenied:
+		return errForbiddenCode
+	case codes.FailedPrecondition:
+		return errConditionFailedCode
+	case codes.InvalidArgument:
+		return errBadRequestCode
+	default:
+		return errInternalSystemCode
+	}
 }

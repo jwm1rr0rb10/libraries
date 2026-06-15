@@ -2,6 +2,7 @@ package apperror
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -34,7 +35,12 @@ func GRPCUnaryInterceptor(systemCode string) grpc.UnaryServerInterceptor {
 
 		logging.WithAttrs(ctx, logging.ErrAttr(err), requestAttr).Error("request failed")
 
-		if st := status.Convert(err); st.Code() != codes.Unknown {
+		var appErr *AppError
+		if errors.As(err, &appErr) {
+			return nil, err
+		}
+
+		if st, ok := status.FromError(err); ok && st.Code() != codes.Unknown {
 			return nil, err
 		}
 
