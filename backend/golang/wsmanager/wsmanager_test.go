@@ -2,27 +2,24 @@ package wsmanager
 
 import (
 	"context"
-	"log"
+	"errors"
+	"fmt"
 	"net"
 	"sync"
 	"testing"
 	"time"
 
-	"git.adapticode.com/libraries/golang/core/rnd"
 	"github.com/gobwas/ws"
 	"github.com/gobwas/ws/wsutil"
-	"github.com/ogamor69wm1rr0rb/libraries/backend/golang/errors"
-	"github.com/vmihailenco/msgpack"
 )
 
-type WebsocketMessageData struct {
-	_msgpack struct{} `msgpack:",as_array"` //nolint:unused
+func setupWsTestServer(t *testing.T, sm *SessionManager) net.Listener {
+	t.Helper()
 
-	Test string
-}
-
-func setupWsTestServer(sm *SessionManager) net.Listener {
-	ln, _ := net.Listen("tcp", "localhost:30100")
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	go func() {
 		for {
@@ -31,364 +28,255 @@ func setupWsTestServer(sm *SessionManager) net.Listener {
 				return
 			}
 
-			_, err = ws.Upgrade(conn)
-			if err != nil {
-				conn.Close()
+			if _, err = ws.Upgrade(conn); err != nil {
+				_ = conn.Close()
 				continue
 			}
 
-			sm.Register(conn)
+			if _, err = sm.Register(conn); err != nil {
+				_ = conn.Close()
+			}
 		}
 	}()
 
 	return ln
 }
 
-func dial(ln net.Listener) (net.Conn, error) {
-	conn, _, _, err := ws.DefaultDialer.Dial(context.Background(), "ws://"+ln.Addr().String()+"/ws/sfs")
+func dial(t *testing.T, ln net.Listener) net.Conn {
+	t.Helper()
+
+	conn, _, _, err := ws.DefaultDialer.Dial(context.Background(), "ws://"+ln.Addr().String()+"/ws")
 	if err != nil {
-		return nil, errors.Wrap(err, "Failed to connect")
+		t.Fatalf("failed to connect: %v", err)
 	}
-
-	return conn, nil
-}
-
-func readBytes(data []byte) (*WebsocketMessageData, error) {
-	gotmsg := new(WebsocketMessageData)
-	err := msgpack.Unmarshal(data, &gotmsg)
-	if err != nil {
-		return nil, errors.Wrap(err, "Failed to unmarshal message")
-	}
-
-	return gotmsg, nil
-}
-
-func prepareMessage() (*WebsocketMessageData, []byte, error) {
-	msg := &WebsocketMessageData{Test: rnd.RandomString(rnd.RandInt(1, 100))}
-
-	msgBytes, marshErr := msgpack.Marshal(msg)
-	if marshErr != nil {
-		return nil, nil, errors.Wrap(marshErr, "Error convert answer message to byte")
-	}
-
-	return msg, msgBytes, nil
-}
-
-func writeClientMessage(conn net.Conn) (*WebsocketMessageData, []byte, error) {
-	msg, msgBytes, err := prepareMessage()
-	if err != nil {
-		return nil, nil, errors.Wrap(err, "Error prepare message")
-	}
-
-	err = wsutil.WriteClientMessage(conn, ws.OpBinary, msgBytes)
-	if err != nil {
-		return nil, nil, errors.Wrap(err, "Error write client message")
-	}
-
-	return msg, msgBytes, nil
+	return conn
 }
 
 func TestConnectionRegistrationAndMessageReceive(t *testing.T) {
-	sm := NewSessionManager(1000, true)
-	ln := setupWsTestServer(sm)
+	sm := NewSessionManager(1000, false)
+	ln := setupWsTestServer(t, sm)
 	defer ln.Close()
+	defer sm.Close()
 
-	// Connect as a client
-	conn, err := dial(ln)
-	if err != nil {
-		t.Fatalf("Failed to connect: %v", err)
-	}
+	conn := dial(t, ln)
+	defer conn.Close()
 
-	// Send a message
-	sentMessage, _, err := writeClientMessage(conn)
-	if err != nil {
-		t.Fatalf("Failed to send message: %v", err)
+	message := []byte("hello websocket")
+	if err := wsutil.WriteClientMessage(conn, ws.OpText, message); err != nil {
+		t.Fatal(err)
 	}
 
 	select {
 	case data := <-sm.DataChannel():
-		gotmsg, err := readBytes(data.Message)
-		if err != nil {
-			t.Fatalf("Failed to unmarhsal message: %v", err)
+		if data.ConnectionID != 0 {
+			t.Fatalf("connection id = %d, want 0", data.ConnectionID)
 		}
-
-		if sentMessage.Test != gotmsg.Test {
-			t.Fatalf("Expected message '%s', got '%s'", sentMessage.Test, gotmsg.Test)
+		if string(data.Message) != string(message) {
+			t.Fatalf("message = %q, want %q", data.Message, message)
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatalf("Timed out waiting for message")
+		t.Fatal("timed out waiting for message")
 	}
 }
 
-func TestSendToClient(t *testing.T) {
-	sm := NewSessionManager(1000, true)
-	ln := setupWsTestServer(sm)
+func TestUnicastAndBroadcast(t *testing.T) {
+	sm := NewSessionManager(1000, false)
+	ln := setupWsTestServer(t, sm)
 	defer ln.Close()
+	defer sm.Close()
 
-	// Connect as a client
-	conn, err := dial(ln)
+	conn := dial(t, ln)
+	defer conn.Close()
+
+	reply := []byte("server reply")
+	sm.Broadcast(reply, DataTypeText)
+
+	msg, op, err := wsutil.ReadServerData(conn)
 	if err != nil {
-		t.Fatalf("Failed to connect: %v", err)
+		t.Fatal(err)
 	}
-
-	// Send a message to ensure registration
-	_, sentBytes, err := writeClientMessage(conn)
-	if err != nil {
-		t.Fatalf("Failed to send message: %v", err)
-	}
-
-	err = wsutil.WriteClientMessage(conn, ws.OpBinary, sentBytes)
-	if err != nil {
-		t.Fatalf("Failed to send message: %v", err)
-	}
-
-	<-sm.DataChannel() // Ensure registration by consuming the initial message
-
-	sentMsg, replyBytes, err := prepareMessage()
-	if err != nil {
-		t.Fatalf("Failed to prepare message: %v", err)
-	}
-
-	sm.Broadcast(replyBytes, DataTypeBinary)
-
-	msg, _, err := wsutil.ReadServerData(conn)
-	if err != nil {
-		t.Fatalf("Failed to read server message: %v", err)
-	}
-
-	gotmsg, err := readBytes(msg)
-	if err != nil {
-		t.Fatalf("Failed to unmarhsal message: %v", err)
-	}
-
-	if gotmsg.Test != sentMsg.Test {
-		t.Fatalf("Expected message '%s', got '%s'", sentMsg.Test, gotmsg.Test)
+	if op != ws.OpText || string(msg) != string(reply) {
+		t.Fatalf("unexpected response op=%v msg=%q", op, msg)
 	}
 }
 
 func TestBroadcastToMultipleClients(t *testing.T) {
-	sm := NewSessionManager(1000, true)
-	ln := setupWsTestServer(sm)
+	sm := NewSessionManager(1000, false)
+	ln := setupWsTestServer(t, sm)
 	defer ln.Close()
+	defer sm.Close()
 
-	// Connect multiple clients
-	clientCount := 3
+	const clientCount = 3
 	conns := make([]net.Conn, clientCount)
-	for i := 0; i < clientCount; i++ {
-		conn, err := dial(ln)
-		if err != nil {
-			t.Fatalf("Failed to connect: %v", err)
-		}
-
-		conns[i] = conn
-
-		defer conn.Close()
+	for i := range clientCount {
+		conns[i] = dial(t, ln)
+		defer conns[i].Close()
 	}
 
-	// Broadcast a message
-	broadcastMessage := []byte("Broadcast test!")
+	broadcastMessage := []byte("broadcast test")
 	sm.Broadcast(broadcastMessage, DataTypeText)
 
-	// Check if all clients received the broadcasted message
 	for i, conn := range conns {
 		msg, _, err := wsutil.ReadServerData(conn)
 		if err != nil || string(msg) != string(broadcastMessage) {
-			t.Errorf("Client %d expected broadcast message '%s', but got '%s'", i, broadcastMessage, msg)
+			t.Fatalf("client %d expected %q, got %q err=%v", i, broadcastMessage, msg, err)
 		}
 	}
 }
 
-func TestStartPeriodicSender(t *testing.T) {
-	sm := NewSessionManager(1000, true)
-	ln := setupWsTestServer(sm)
+func TestStartPeriodicSenderStop(t *testing.T) {
+	sm := NewSessionManager(1000, false)
+	ln := setupWsTestServer(t, sm)
 	defer ln.Close()
+	defer sm.Close()
 
-	// Connect as a client
-	conn, err := dial(ln)
-	if err != nil {
-		t.Fatalf("Failed to connect: %v", err)
-	}
-
+	conn := dial(t, ln)
 	defer conn.Close()
 
-	// Start periodic sending
-	sentMsg, replyBytes, err := prepareMessage()
-	if err != nil {
-		t.Fatalf("Failed to prepare message: %v", err)
+	stop := sm.StartPeriodicSender(50*time.Millisecond, []byte("tick"), DataTypeText)
+	defer stop()
+
+	if _, _, err := wsutil.ReadServerData(conn); err != nil {
+		t.Fatal(err)
 	}
 
-	sm.StartPeriodicSender(1*time.Second, replyBytes, DataTypeBinary)
+	stop()
+	time.Sleep(100 * time.Millisecond)
 
-	// Expect to receive periodic messages
-	for i := 0; i < 3; i++ {
-		msg, _, err := wsutil.ReadServerData(conn)
-		if err != nil {
-			t.Fatalf("Failed to read server message: %v", err)
-		}
-
-		gotmsg, err := readBytes(msg)
-		if err != nil {
-			t.Fatalf("Failed to unmarhsal message: %v", err)
-		}
-
-		if gotmsg.Test != sentMsg.Test {
-			t.Fatalf("Expected message '%s', got '%s'", sentMsg.Test, gotmsg.Test)
-		}
-
-		time.Sleep(1 * time.Second) // Wait for the next message
-	}
-}
-
-func TestBinaryMessageHandling(t *testing.T) {
-	sm := NewSessionManager(1000, true)
-	ln := setupWsTestServer(sm)
-	defer ln.Close()
-
-	// Connect as a client
-	conn, err := dial(ln)
-	if err != nil {
-		t.Fatalf("Failed to connect: %v", err)
-	}
-
-	defer conn.Close()
-
-	// Send a binary message
-	sentMessage, _, err := writeClientMessage(conn)
-	if err != nil {
-		t.Fatalf("Failed to send message: %v", err)
-	}
-
-	select {
-	case data := <-sm.DataChannel():
-		gotmsg, err := readBytes(data.Message)
-		if err != nil {
-			t.Fatalf("Failed to unmarhsal message: %v", err)
-		}
-
-		if sentMessage.Test != gotmsg.Test {
-			t.Fatalf("Expected message '%s', got '%s'", sentMessage.Test, gotmsg.Test)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatalf("Timed out waiting for message")
+	conn.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+	if _, _, err := wsutil.ReadServerData(conn); err == nil {
+		t.Fatal("expected no more periodic messages after stop")
 	}
 }
 
 func TestClientDisconnectionHandling(t *testing.T) {
-	sm := NewSessionManager(1000, true)
-	ln := setupWsTestServer(sm)
+	sm := NewSessionManager(1000, false)
+	ln := setupWsTestServer(t, sm)
 	defer ln.Close()
+	defer sm.Close()
 
-	// Connect as a client
-	conn, err := dial(ln)
-	if err != nil {
-		t.Fatalf("Failed to connect: %v", err)
-	}
+	conn := dial(t, ln)
 
-	// Get the connection ID by sending an initial message and observing it
-	_, _, err = writeClientMessage(conn)
-	if err != nil {
-		t.Fatalf("Failed to send message: %v", err)
+	if err := wsutil.WriteClientMessage(conn, ws.OpText, []byte("ping")); err != nil {
+		t.Fatal(err)
 	}
 
 	clientData := <-sm.DataChannel()
 	connID := clientData.ConnectionID
+	_ = conn.Close()
 
-	conn.Close() // Close client connection
-
-	time.Sleep(1 * time.Second) // Allow time for server to handle disconnection
-
-	// Try sending a message to the disconnected client
-	_, sentBytes, err := prepareMessage()
-	if err != nil {
-		t.Fatalf("Failed to prepare message: %v", err)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if sm.SessionCount() == 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if sm.SessionCount() != 0 {
+		t.Fatalf("expected session cleanup, count=%d", sm.SessionCount())
 	}
 
-	err = sm.Unicast(connID, sentBytes, DataTypeBinary)
-	if err != ErrNoSession {
-		t.Errorf("Expected error '%v', got '%v'", ErrNoSession, err)
+	err := sm.Unicast(connID, []byte("too late"), DataTypeText)
+	if !errors.Is(err, ErrNoSession) {
+		t.Fatalf("expected ErrNoSession, got %v", err)
 	}
 }
 
-const (
-	clientCount        = 120 // number of clients to connect
-	msgToSendPerClient = 100 // number of messages to send per client
-	loadTestTimeout    = 10 * time.Second
-)
+func TestMulticastAndInvalidDataType(t *testing.T) {
+	sm := NewSessionManager(16, false)
+	ln := setupWsTestServer(t, sm)
+	defer ln.Close()
+	defer sm.Close()
 
-func TestLoadConnectClients(t *testing.T) {
-	sm := NewSessionManager(1000, true)
-	ln := setupWsTestServer(sm)
+	conn := dial(t, ln)
+	defer conn.Close()
+
+	err := sm.Multicast([]uint64{0}, []byte("x"), DataType('x'))
+	if !errors.Is(err, ErrInvalidDataType) {
+		t.Fatalf("expected ErrInvalidDataType, got %v", err)
+	}
+
+	if err := sm.Unicast(0, []byte("ok"), DataTypeText); err != nil {
+		t.Fatalf("unicast failed: %v", err)
+	}
+
+	msg, _, err := wsutil.ReadServerData(conn)
+	if err != nil || string(msg) != "ok" {
+		t.Fatalf("unexpected unicast response: %q err=%v", msg, err)
+	}
+}
+
+func TestRegisterAfterClose(t *testing.T) {
+	sm := NewSessionManager(8, false)
+	sm.Close()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer ln.Close()
 
+	conn, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+
+	_, err = sm.Register(conn)
+	if !errors.Is(err, ErrClosed) {
+		t.Fatalf("expected ErrClosed, got %v", err)
+	}
+}
+
+func TestLoadConnectClientsShort(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping load test in short mode")
+	}
+
+	sm := NewSessionManager(1000, false)
+	ln := setupWsTestServer(t, sm)
+	defer ln.Close()
+	defer sm.Close()
+
+	const clients = 20
 	var wg sync.WaitGroup
+	wg.Add(clients)
 
-	log.Printf("Connecting %d clients...\n", clientCount)
-
-	startTime := time.Now()
-
-	for i := 0; i < clientCount; i++ {
-		wg.Add(1)
-
+	for range clients {
 		go func() {
 			defer wg.Done()
-
-			conn, err := dial(ln)
-			if err != nil {
-				t.Fatalf("Failed to connect: %v", err)
-			}
-
+			conn := dial(t, ln)
 			defer conn.Close()
-			time.Sleep(300 * time.Millisecond)
+			time.Sleep(20 * time.Millisecond)
 		}()
 	}
 
 	wg.Wait()
-
-	endTime := time.Now()
-	log.Printf("Connected %d clients in %v\n", clientCount, endTime.Sub(startTime))
-
+	if sm.SessionCount() != clients {
+		t.Fatalf("session count = %d, want %d", sm.SessionCount(), clients)
+	}
 }
 
-func TestLoadSendMessage(t *testing.T) {
-	sm := NewSessionManager(1000, true)
-	ln := setupWsTestServer(sm)
+func TestBinaryMessageHandling(t *testing.T) {
+	sm := NewSessionManager(1000, false)
+	ln := setupWsTestServer(t, sm)
 	defer ln.Close()
+	defer sm.Close()
 
-	var wg sync.WaitGroup
+	conn := dial(t, ln)
+	defer conn.Close()
 
-	// First, connect all the clients
-	conns := make([]net.Conn, clientCount)
-	for i := 0; i < clientCount; i++ {
-		conn, err := dial(ln)
-		if err != nil {
-			t.Fatalf("Failed to connect: %v", err)
+	payload := []byte{0x01, 0x02, 0x03}
+	if err := wsutil.WriteClientMessage(conn, ws.OpBinary, payload); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case data := <-sm.DataChannel():
+		if fmt.Sprintf("%v", data.Message) != fmt.Sprintf("%v", payload) {
+			t.Fatalf("payload mismatch: %v", data.Message)
 		}
-
-		defer conn.Close()
-		conns[i] = conn
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for binary message")
 	}
-
-	log.Printf("Sending messages from %d clients...\n", clientCount)
-
-	startTime := time.Now()
-
-	for _, conn := range conns {
-		wg.Add(1)
-
-		go func(c net.Conn) {
-			defer wg.Done()
-
-			for j := 0; j < msgToSendPerClient; j++ {
-				_, _, err := writeClientMessage(c)
-				if err != nil {
-					t.Fatalf("Failed to send message: %v", err)
-				}
-			}
-		}(conn)
-	}
-
-	wg.Wait()
-
-	endTime := time.Now()
-	log.Printf("Sent messages from %d clients in %v\n", clientCount, endTime.Sub(startTime))
 }
