@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/hashicorp/go-multierror"
 	"github.com/jwm1rr0rb10/libraries/backend/golang/errors"
 	"github.com/nats-io/nats.go"
 	"go.opentelemetry.io/otel/attribute"
@@ -80,7 +79,7 @@ func (c *Client) Fetch(subject, consumerID string, limit int, opts ...SubscribeO
 
 	defer func() {
 		if unsErr := sub.Unsubscribe(); unsErr != nil {
-			err = multierror.Append(err, unsErr)
+			err = errors.Append(err, unsErr)
 		}
 	}()
 
