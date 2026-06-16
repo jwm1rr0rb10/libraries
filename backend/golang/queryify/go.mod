@@ -9,6 +9,7 @@ require (
 )
 
 require (
+	github.com/jwm1rr0rb10/contracts/gen/go/common v1.0.8 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/timsolov/rest-query-parser v1.9.10 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
