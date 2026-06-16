@@ -3,7 +3,7 @@ module github.com/jwm1rr0rb10/libraries/backend/golang/metrics
 go 1.26.1
 
 require (
-	github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260407154548-1b4b72ee0bb3
+	github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260616134139-6ee2a78b16ab
 	github.com/prometheus/client_golang v1.23.2
 	google.golang.org/grpc v1.80.0
 )
