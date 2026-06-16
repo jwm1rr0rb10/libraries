@@ -17,6 +17,8 @@ github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260408095955-f8c
 github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260408095955-f8cd83e5a915/go.mod h1:JYon7Xg6geThlWnCk66GXgutnsu3gTN02gHwtlzbP0U=
 github.com/jwm1rr0rb10/libraries/backend/golang/sfqb v0.0.0-20260408095955-f8cd83e5a915 h1:v0iknAIAVW09koSWkb3o4xjhMJZn+dxmxLLXJE7ByQQ=
 github.com/jwm1rr0rb10/libraries/backend/golang/sfqb v0.0.0-20260408095955-f8cd83e5a915/go.mod h1:T3VgEZvcz6j59OQPNGoS8iOFa3+F0B+LCfUWDvWNP40=
+github.com/jwm1rr0rb10/libraries/backend/golang/sfqb v0.0.0-20260616072829-31fb24f04f50 h1:eafapT9iLt1JbMWHJOMUN9xrwqwLiBj1lXK/i/IocyA=
+github.com/jwm1rr0rb10/libraries/backend/golang/sfqb v0.0.0-20260616072829-31fb24f04f50/go.mod h1:T3VgEZvcz6j59OQPNGoS8iOFa3+F0B+LCfUWDvWNP40=
 github.com/lann/builder v0.0.0-20180802200727-47ae307949d0 h1:SOEGU9fKiNWd/HOJuq6+3iTQz8KNCLtVX6idSoTLdUw=
 github.com/lann/builder v0.0.0-20180802200727-47ae307949d0/go.mod h1:dXGbAdH5GtBTC4WfIxhKZfyBF/HBFgRZSWwZ9g/He9o=
 github.com/lann/ps v0.0.0-20150810152359-62de8c46ede0 h1:P6pPBnrTSX3DEVR4fDembhRWSsG5rVo6hYhAB/ADZrk=

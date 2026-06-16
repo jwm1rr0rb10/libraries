@@ -1,10 +1,10 @@
 package queryify
 
 import (
-	"errors"
 	"strings"
 
 	gRPCCommon "github.com/jwm1rr0rb10/kline_contract/gen/go/common/filter/v1"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/errors"
 	"github.com/jwm1rr0rb10/libraries/backend/golang/sfqb"
 	"github.com/jwm1rr0rb10/libraries/backend/golang/sfqb/sfqb_rqp"
 )
@@ -118,13 +118,15 @@ func NewFilters(options ...FiltersOption) (sfqb.SFQB, error) {
 		filters.AddSortBy(s.GetField(), s.GetDesc())
 	}
 
-	// Search (with trimming)
-	if config.searcher != nil && len(config.searchFields) > 0 && config.searcher.GetSearch() != "" {
+	// Search (with trimming; whitespace-only terms are ignored)
+	if config.searcher != nil && len(config.searchFields) > 0 {
 		term := strings.TrimSpace(config.searcher.GetSearch())
-		if len(term) < config.minSearchSymbols {
-			return nil, ErrSearchMinSymbols
+		if term != "" {
+			if len(term) < config.minSearchSymbols {
+				return nil, ErrSearchMinSymbols
+			}
+			filters.SetSearch(sfqb.NewSearch(term, config.searchFields...))
 		}
-		filters.SetSearch(sfqb.NewSearch(term, config.searchFields...))
 	}
 
 	return filters, nil

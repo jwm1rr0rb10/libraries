@@ -120,6 +120,10 @@ func ApplySearchFilters(filters sfqb.SFQB, textFormat, formatter string) {
 		})
 	}
 
+	if len(searchFilters) == 1 {
+		filters.AddFilter(searchFilters[0])
+		return
+	}
 	filters.AddOrFields(searchFilters...)
 }
 

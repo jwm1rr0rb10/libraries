@@ -19,13 +19,17 @@ import (
 //   - Optional structured command logging
 type Client struct {
 	*redis.Client
-	breaker   *gobreaker.CircuitBreaker
-	cmdLogger redis.Hook
+	breaker      *gobreaker.CircuitBreaker
+	cmdLogger    redis.Hook
+	healthCancel context.CancelFunc
 }
 
 // NewClient creates a robust, production-ready Redis client.
 // All public methods from go-redis/v9 are available via embedding.
 func NewClient(ctx context.Context, cfg *Config) (*Client, error) {
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -66,7 +70,8 @@ func NewClient(ctx context.Context, cfg *Config) (*Client, error) {
 
 	// Initial connection with exponential backoff + circuit breaker
 	if err := cl.connectWithRetry(ctx, cfg); err != nil {
-		return nil, fmt.Errorf("failed to connect to Redis %s after %d attempts: %w", cfg.address, cfg.maxRetries, err)
+		_ = cl.Close()
+		return nil, fmt.Errorf("failed to connect to Redis %s: %w", cfg.address, err)
 	}
 
 	slog.Info("Redis client connected successfully",
@@ -74,8 +79,11 @@ func NewClient(ctx context.Context, cfg *Config) (*Client, error) {
 		"db", cfg.db,
 		"pool_size", cfg.poolSize)
 
-	// Start background health checks (metrics + external health reporter)
-	go startHealthCheck(ctx, cl, cfg)
+	markConnected(cfg)
+
+	healthCtx, healthCancel := context.WithCancel(context.Background())
+	cl.healthCancel = healthCancel
+	go startHealthCheck(healthCtx, cl, cfg)
 
 	return cl, nil
 }
@@ -95,15 +103,22 @@ func (c *Client) connectWithRetry(ctx context.Context, cfg *Config) error {
 	// Use functional options + context-first API of v5
 	_, err := backoff.Retry(ctx, operation,
 		backoff.WithBackOff(b),
-		backoff.WithMaxElapsedTime(time.Duration(cfg.maxRetries)*time.Second),
+		backoff.WithMaxElapsedTime(cfg.connectRetryMaxElapsed),
 	)
 	return err
 }
 
-// Close gracefully shuts down the client.
+// Close gracefully shuts down the client and stops background health checks.
 func (c *Client) Close() error {
+	if c.healthCancel != nil {
+		c.healthCancel()
+		c.healthCancel = nil
+	}
 	if c.breaker != nil {
 		c.breaker = nil
+	}
+	if c.Client == nil {
+		return nil
 	}
 	return c.Client.Close()
 }

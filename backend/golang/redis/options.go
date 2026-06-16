@@ -68,3 +68,12 @@ func WithEnableCommandLogging(enabled bool) Options {
 		cfg.enableCommandLogging = enabled
 	}
 }
+
+// WithConnectRetryMaxElapsed sets the maximum time spent retrying the initial connection.
+func WithConnectRetryMaxElapsed(timeout time.Duration) Options {
+	return func(cfg *Config) {
+		if timeout > 0 {
+			cfg.connectRetryMaxElapsed = timeout
+		}
+	}
+}

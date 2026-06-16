@@ -32,20 +32,20 @@ var (
 	)
 )
 
-// startHealthCheck запускает периодические health-check'и Redis в отдельной горутине.
-// Важно: весь код внутри go func() — чтобы NewClient не блокировался.
+// markConnected sets availability metrics and external health status after a successful connect.
+func markConnected(cfg *Config) {
+	labels := []string{cfg.address, strconv.Itoa(cfg.db)}
+	updateMetrics(labels, true, 0)
+	updateHealthStatus(cfg, true)
+}
+
+// startHealthCheck runs periodic Redis health checks in a background goroutine.
 func startHealthCheck(ctx context.Context, client *Client, cfg *Config) {
 	labels := []string{cfg.address, strconv.Itoa(cfg.db)}
 	consecutiveErrors := 0
 
-	// Инициализируем метрики как "недоступно" до первого успешного пинга
-	redisAvailability.WithLabelValues(labels...).Set(0)
-
 	go func() {
 		defer handlePanic("health check goroutine")
-
-		// Неблокирующая задержка перед первым чекoм (было снаружи — это блокировало NewClient)
-		time.Sleep(2 * time.Second)
 
 		ticker := time.NewTicker(cfg.GetHealthCheckInterval())
 		defer ticker.Stop()
@@ -72,7 +72,7 @@ func startHealthCheck(ctx context.Context, client *Client, cfg *Config) {
 	}()
 }
 
-// checkConnection выполняет Ping с жёстким таймаутом.
+// checkConnection performs Ping with a hard timeout.
 func checkConnection(ctx context.Context, client *Client) (bool, time.Duration) {
 	start := time.Now()
 
@@ -83,7 +83,7 @@ func checkConnection(ctx context.Context, client *Client) (bool, time.Duration) 
 	return err == nil, time.Since(start)
 }
 
-// updateMetrics обновляет Prometheus-метрики (доступность + гистограмма latency).
+// updateMetrics updates Prometheus availability and latency metrics.
 func updateMetrics(labels []string, available bool, latency time.Duration) {
 	status := 0.0
 	if available {
@@ -94,7 +94,7 @@ func updateMetrics(labels []string, available bool, latency time.Duration) {
 	redisLatency.WithLabelValues(labels...).Observe(latency.Seconds())
 }
 
-// updateHealthStatus передаёт статус во внешний health-checker (если настроен).
+// updateHealthStatus reports status to an external health checker when configured.
 func updateHealthStatus(cfg *Config, available bool) {
 	if cfg.health.checker != nil {
 		name := cfg.health.name
@@ -105,21 +105,21 @@ func updateHealthStatus(cfg *Config, available bool) {
 	}
 }
 
-// logError — простое троттлинговое логирование ошибок, чтобы не спамило.
+// logError logs connection issues with throttling to avoid log spam.
 func logError(address string, count int) {
 	switch {
-	case count >= maxConsecutiveErrors:
+	case count == 1:
+		slog.Warn("Redis connection issues",
+			"address", address,
+			"consecutive_errors", count)
+	case count >= maxConsecutiveErrors && count%maxConsecutiveErrors == 0:
 		slog.Error("Redis persistent connection issues",
 			"address", address,
 			"consecutive_errors", count)
-	case count%maxConsecutiveErrors == 0:
-		slog.Warn("Redis connection issues",
-			"address", address,
-			"attempts", count)
 	}
 }
 
-// handlePanic восстанавливает паники внутри health-check горутины.
+// handlePanic recovers panics inside background goroutines.
 func handlePanic(source string) {
 	if r := recover(); r != nil {
 		slog.Error("Recovered from panic in Redis goroutine",
