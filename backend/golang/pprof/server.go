@@ -46,22 +46,25 @@ type Server struct {
 }
 
 // NewServer creates a new pprof server.
-// Defaults are applied: Host="", Port=0, ReadHeaderTimeout=0 → localhost:6060 with 10s timeout.
-func NewServer(cfg Config) *Server {
-	if cfg.Host == "" {
-		cfg.Host = "127.0.0.1" // security best practice – pprof leaks sensitive data
+func NewServer(cfg Config) (*Server, error) {
+	if err := cfg.Validate(); err != nil {
+		return nil, fmt.Errorf("invalid pprof config: %w", err)
 	}
-	if cfg.Port == 0 {
-		cfg.Port = 6060 // conventional pprof port
-	}
-	if cfg.ReadHeaderTimeout == 0 {
-		cfg.ReadHeaderTimeout = 10 * time.Second
+
+	timeout := cfg.ReadHeaderTimeout
+	if timeout == 0 {
+		timeout = defaultReadHeaderTimeout
 	}
 
 	return &Server{
-		address:           fmt.Sprintf("%s:%d", cfg.Host, cfg.Port),
-		readHeaderTimeout: cfg.ReadHeaderTimeout,
-	}
+		address:           cfg.Address(),
+		readHeaderTimeout: timeout,
+	}, nil
+}
+
+// Address returns the configured listen address.
+func (s *Server) Address() string {
+	return s.address
 }
 
 // Run starts the pprof server and blocks until the context is canceled or an error occurs.
@@ -90,7 +93,7 @@ func (s *Server) Run(ctx context.Context) error {
 		if err := s.httpServer.Shutdown(shutdownCtx); err != nil {
 			return fmt.Errorf("pprof server shutdown: %w", err)
 		}
-		return ctx.Err()
+		return nil
 	case err := <-errCh:
 		return err
 	}

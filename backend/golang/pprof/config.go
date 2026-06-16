@@ -1,6 +1,9 @@
 package pprof
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 const (
 	defaultHost              = "127.0.0.1"
