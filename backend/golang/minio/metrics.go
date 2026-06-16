@@ -10,8 +10,6 @@ import (
 const minioHealthCheckDuration = 5 * time.Second
 
 var (
-	// minioAvailability tracks whether the MinIO service is reachable.
-	// Value is 1 when available, 0 when unavailable.
 	minioAvailability = metrics.NewGaugeVec(
 		metrics.GaugeOpts{
 			Name: "minio_availability",
@@ -21,48 +19,52 @@ var (
 	)
 )
 
-// checkMinioAvailability starts a background goroutine that periodically checks
-// MinIO health and updates Prometheus-style metrics and an optional external HealthChecker.
-func checkMinioAvailability(ctx context.Context, client *Client, cfg *Config) error {
-	cancelFn, healthErr := client.minioClient.HealthCheck(minioHealthCheckDuration)
-	if healthErr != nil {
-		return healthErr
+func (c *Client) startHealthCheck(ctx context.Context, cfg *Config) error {
+	healthStop, err := c.minioClient.HealthCheck(minioHealthCheckDuration)
+	if err != nil {
+		return err
 	}
+	c.healthStop = healthStop
 
-	// Set initial state to unavailable until the first successful check
-	minioAvailability.WithLabelValues(cfg.endpoint).Set(0)
+	markAvailable(cfg, c.minioClient.IsOffline())
+
+	healthCtx, healthCancel := context.WithCancel(context.Background())
+	c.healthCancel = healthCancel
 
 	go func() {
-		ticker := time.NewTicker(cfg.health.intervalCheck)
+		ticker := time.NewTicker(cfg.HealthCheckInterval())
 		defer ticker.Stop()
 
 		for {
 			select {
-			case <-ctx.Done():
+			case <-healthCtx.Done():
 				minioAvailability.WithLabelValues(cfg.endpoint).Set(0)
-				cancelFn()
 				return
 
 			case <-ticker.C:
-				// Perform a lightweight health check
-				_, _ = client.minioClient.BucketExists(ctx, "healthcheck")
+				checkCtx, cancel := context.WithTimeout(healthCtx, minioHealthCheckDuration)
+				_, _ = c.minioClient.BucketExists(checkCtx, "healthcheck")
+				cancel()
 
-				if !client.minioClient.IsOffline() {
-					minioAvailability.WithLabelValues(cfg.endpoint).Set(1)
-
-					if cfg.health.checker != nil {
-						cfg.health.checker.SetStatus(cfg.health.name, true)
-					}
-				} else {
-					minioAvailability.WithLabelValues(cfg.endpoint).Set(0)
-
-					if cfg.health.checker != nil {
-						cfg.health.checker.SetStatus(cfg.health.name, false)
-					}
-				}
+				markAvailable(cfg, c.minioClient.IsOffline())
 			}
 		}
 	}()
 
 	return nil
+}
+
+func markAvailable(cfg *Config, offline bool) {
+	if offline {
+		minioAvailability.WithLabelValues(cfg.endpoint).Set(0)
+		if cfg.health.checker != nil {
+			cfg.health.checker.SetStatus(cfg.health.name, false)
+		}
+		return
+	}
+
+	minioAvailability.WithLabelValues(cfg.endpoint).Set(1)
+	if cfg.health.checker != nil {
+		cfg.health.checker.SetStatus(cfg.health.name, true)
+	}
 }

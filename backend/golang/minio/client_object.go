@@ -26,7 +26,7 @@ func (c *Client) Upload(
 			ContentType:  object.ContentType.String(),
 		})
 	if err != nil {
-		return "", "", realError(err)
+		return "", "", mapError(err)
 	}
 
 	return info.Key, info.Bucket, nil
@@ -41,14 +41,14 @@ func (c *Client) Object(
 ) (*Object, ObjectInfo, error) {
 	obj, err := c.minioClient.GetObject(ctx, bucketName, fileName, opts)
 	if err != nil {
-		return nil, ObjectInfo{}, realError(err)
+		return nil, ObjectInfo{}, mapError(err)
 	}
 
 	stat, err := obj.Stat()
 	if err != nil {
 		// Always close the object on error to avoid leaking connections
 		_ = obj.Close()
-		return nil, ObjectInfo{}, realError(err)
+		return nil, ObjectInfo{}, mapError(err)
 	}
 
 	return obj, stat, nil
@@ -58,16 +58,15 @@ func (c *Client) Object(
 func (c *Client) Delete(ctx context.Context, bucketName, fileName string, opts RemoveObjectOptions) error {
 	err := c.minioClient.RemoveObject(ctx, bucketName, fileName, opts)
 	if err != nil {
-		return realError(err)
+		return mapError(err)
 	}
 
 	return nil
 }
 
-// fileNameWithPrefix generates a sharded path prefix based on the SHA-256 hash of the filename.
+// FileNameWithPrefix generates a sharded path prefix based on the SHA-256 hash of the filename.
 // This helps distribute objects evenly across MinIO storage and avoids hotspots in large buckets.
-// It is provided as a public helper for callers who want to implement custom object naming.
-func fileNameWithPrefix(fileName string) string {
+func FileNameWithPrefix(fileName string) string {
 	hashRaw := sha256.Sum256([]byte(fileName))
 	hash := hex.EncodeToString(hashRaw[:])
 	return hash[0:2] + "/" + hash[2:4] + "/" + hash[4:6] + "/" + fileName

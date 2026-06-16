@@ -2,8 +2,8 @@ package minio
 
 import (
 	"context"
-	"errors"
 
+	"github.com/jwm1rr0rb10/libraries/backend/golang/errors"
 	"github.com/minio/minio-go/v7"
 )
 
@@ -40,7 +40,7 @@ func (c *Client) ListBucket(
 func (c *Client) CreateBucket(ctx context.Context, bucketName string, opts minio.MakeBucketOptions) error {
 	err := c.minioClient.MakeBucket(ctx, bucketName, opts)
 	if err != nil {
-		return realError(err)
+		return mapError(err)
 	}
 
 	return nil
@@ -51,7 +51,7 @@ func (c *Client) CreateBucket(ctx context.Context, bucketName string, opts minio
 func (c *Client) RemoveBucket(ctx context.Context, bucketName string) error {
 	err := c.minioClient.RemoveBucket(ctx, bucketName)
 	if err != nil {
-		return realError(err)
+		return mapError(err)
 	}
 
 	return nil
@@ -62,7 +62,7 @@ func (c *Client) RemoveBucket(ctx context.Context, bucketName string) error {
 func (c *Client) BucketExists(ctx context.Context, bucketName string) (bool, error) {
 	exists, err := c.minioClient.BucketExists(ctx, bucketName)
 	if err != nil {
-		return false, realError(err)
+		return false, mapError(err)
 	}
 
 	if !exists {

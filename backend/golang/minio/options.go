@@ -63,14 +63,45 @@ func NewConfig(endpoint, accessKeyID, secretAccessKey string, options ...Options
 		opt(config)
 	}
 
-	// Set defaults for health checking
-	if config.health.checker != nil && config.health.name == "" {
-		config.health.name = defaultName
-	}
-
-	if config.health.intervalCheck <= 0 {
-		config.health.intervalCheck = defaultIntervalCheck
-	}
-
+	config.applyDefaults()
 	return config
+}
+
+func (c *Config) applyDefaults() {
+	if c == nil {
+		return
+	}
+	if c.health.checker != nil && c.health.name == "" {
+		c.health.name = defaultName
+	}
+	if c.health.intervalCheck <= 0 {
+		c.health.intervalCheck = defaultIntervalCheck
+	}
+}
+
+// Validate checks whether the configuration can be used to create a client.
+func (c *Config) Validate() error {
+	if c == nil {
+		return ErrNilConfig
+	}
+	if c.endpoint == "" {
+		return ErrEmptyEndpoint
+	}
+	return nil
+}
+
+// Endpoint returns the configured MinIO endpoint.
+func (c *Config) Endpoint() string {
+	if c == nil {
+		return ""
+	}
+	return c.endpoint
+}
+
+// HealthCheckInterval returns the configured background health-check interval.
+func (c *Config) HealthCheckInterval() time.Duration {
+	if c == nil || c.health.intervalCheck <= 0 {
+		return defaultIntervalCheck
+	}
+	return c.health.intervalCheck
 }
