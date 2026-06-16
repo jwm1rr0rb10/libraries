@@ -11,7 +11,7 @@ require (
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/gorilla/websocket v1.5.3 // indirect
 	github.com/grpc-ecosystem/go-grpc-middleware v1.4.0 // indirect
-	github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260409151152-53909ae61081 // indirect
+	github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260616123536-5993a789a04c // indirect
 	github.com/leodido/go-urn v1.4.0 // indirect
 	github.com/oklog/ulid/v2 v2.1.1 // indirect
 	golang.org/x/crypto v0.50.0 // indirect
