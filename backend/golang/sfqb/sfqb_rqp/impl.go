@@ -116,27 +116,21 @@ func (r *SFQB) AddRawFilter(condition string) {
 }
 
 // AddOrFields adds filters with OR logic.
-// Workaround for rqp's single-filter OR limitation (adds and removes a dummy filter if only one condition is passed).
 func (r *SFQB) AddOrFields(fields ...sfqb.FilterField) {
-	var (
-		addedTestFilter bool
-		testFilterName  string
-	)
+	if len(fields) == 0 {
+		return
+	}
+
+	if len(fields) == 1 {
+		r.AddFilter(fields[0])
+		return
+	}
 
 	r.Query.AddORFilters(func(q *rqp.Query) {
 		for _, f := range fields {
 			q.AddFilter(f.Name, rqp.Method(f.Method), f.Value)
 		}
-		if len(fields) == 1 {
-			addedTestFilter = true
-			testFilterName = fields[0].Name
-			q.AddFilter(testFilterName, rqp.EQ, "test")
-		}
 	})
-
-	if addedTestFilter {
-		r.Query.RemoveFilter(testFilterName)
-	}
 }
 
 // SetLimit sets the LIMIT for pagination.
