@@ -4,8 +4,8 @@ go 1.26.2
 
 require (
 	github.com/jwm1rr0rb10/kline_contract/gen/go/common v1.0.0
-	github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260408095955-f8cd83e5a915
-	github.com/jwm1rr0rb10/libraries/backend/golang/sfqb v0.0.0-20260616072829-31fb24f04f50
+	github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260616130849-b524f8767b8f
+	github.com/jwm1rr0rb10/libraries/backend/golang/sfqb v0.0.0-20260616130849-b524f8767b8f
 )
 
 require (

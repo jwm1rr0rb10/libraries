@@ -1,6 +1,7 @@
 NAMES = errors metrics pprof tracing logging apperror email sfqb queryify postgresql redis nats core minio
 ## wsmanager
 ## in the feature kafka rabbitmq clickhouse price
+## errors pprof wsmanager tracing email sfqb queryify
 
 SHELL := /bin/bash
 
