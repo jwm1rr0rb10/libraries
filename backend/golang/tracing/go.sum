@@ -23,6 +23,8 @@ github.com/iancoleman/strcase v0.3.0 h1:nTXanmYxhfFAMjZL34Ov6gkzEsSJZ5DbhxWjvSAS
 github.com/iancoleman/strcase v0.3.0/go.mod h1:iwCmte+B7n89clKwxIoIXy/HfoL7AsD47ZCWhYzw7ho=
 github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260407154548-1b4b72ee0bb3 h1:oVNqvf7ruRHQVuuYVS9BCcTYaZrNtLHIfiPDZeoQQJo=
 github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260407154548-1b4b72ee0bb3/go.mod h1:JYon7Xg6geThlWnCk66GXgutnsu3gTN02gHwtlzbP0U=
+github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260616105328-50120d5fb02a h1:JCoK14idEVY/bNb3pHRxyhfnMgE96bab6a8sXcnqNIs=
+github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260616105328-50120d5fb02a/go.mod h1:JYon7Xg6geThlWnCk66GXgutnsu3gTN02gHwtlzbP0U=
 github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/stretchr/testify v1.11.1 h1:7s2iGBzp5EwR7/aIZr8ao5+dra3wiQyKjjFuvgVKu7U=

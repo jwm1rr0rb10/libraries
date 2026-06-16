@@ -4,7 +4,7 @@ go 1.26.1
 
 require (
 	github.com/iancoleman/strcase v0.3.0
-	github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260407154548-1b4b72ee0bb3
+	github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260616105328-50120d5fb02a
 	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.68.0
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.68.0
 	go.opentelemetry.io/otel v1.43.0
