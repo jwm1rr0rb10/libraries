@@ -17,7 +17,7 @@ require (
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.29.0 // indirect
 	github.com/iancoleman/strcase v0.3.0 // indirect
-	github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260616135207-b81e1ab307a0 // indirect
+	github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260616154412-545919f8dbcc // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.69.0 // indirect
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.69.0 // indirect

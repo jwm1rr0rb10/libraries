@@ -29,6 +29,8 @@ github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260407155203-ad7
 github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260407155203-ad7c73a7d7ed/go.mod h1:JYon7Xg6geThlWnCk66GXgutnsu3gTN02gHwtlzbP0U=
 github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260616135207-b81e1ab307a0 h1:mWLbD1XgEcEDhvI33wrWhDMdcDhrwMZtaegPZM1bvfE=
 github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260616135207-b81e1ab307a0/go.mod h1:JYon7Xg6geThlWnCk66GXgutnsu3gTN02gHwtlzbP0U=
+github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260616154412-545919f8dbcc h1:+JnfCCGgRMRTBeTEDSG24TJcSk1Qw4ZCh7YKOq94p0Q=
+github.com/jwm1rr0rb10/libraries/backend/golang/errors v0.0.0-20260616154412-545919f8dbcc/go.mod h1:JYon7Xg6geThlWnCk66GXgutnsu3gTN02gHwtlzbP0U=
 github.com/jwm1rr0rb10/libraries/backend/golang/tracing v0.0.0-20260407155203-ad7c73a7d7ed h1:HuRqfZRX1ZU4eH9K/ssQrhJE4iMuvy0U3ZvX9rsdQgU=
 github.com/jwm1rr0rb10/libraries/backend/golang/tracing v0.0.0-20260407155203-ad7c73a7d7ed/go.mod h1:rnLTZv/dnatpks1+HmM+taCw8JLpf2CxI+dM7PMoNzc=
 github.com/jwm1rr0rb10/libraries/backend/golang/tracing v0.0.0-20260616135207-b81e1ab307a0 h1:0w8yi0ayPdg29PjXwALbTZvWD69JCBZ68WV/gyc4nME=
