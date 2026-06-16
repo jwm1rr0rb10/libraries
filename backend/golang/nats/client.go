@@ -13,13 +13,21 @@ import (
 )
 
 type Client struct {
-	Config *Config
-	nc     *nats.Conn
-	js     nats.JetStreamContext
+	Config       *Config
+	nc           *nats.Conn
+	js           nats.JetStreamContext
+	healthCancel context.CancelFunc
 }
 
 // NewClient creates a fully initialized NATS JetStream client and starts background health monitoring.
 func NewClient(ctx context.Context, config *Config) (*Client, error) {
+	if err := config.Validate(); err != nil {
+		return nil, err
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
 	options := nats.GetDefaultOptions()
 	options.Servers = config.servers
 
@@ -30,7 +38,6 @@ func NewClient(ctx context.Context, config *Config) (*Client, error) {
 		options.Password = config.password
 	}
 
-	// Attach debug handlers if requested
 	setDebugHandlers(&options, config.debug)
 
 	nc, err := options.Connect()
@@ -38,20 +45,25 @@ func NewClient(ctx context.Context, config *Config) (*Client, error) {
 		return nil, fmt.Errorf("failed to connect to NATS: %w", err)
 	}
 
-	// Start background availability monitoring
-	checkNatsAvailability(ctx, nc, config)
+	client := &Client{
+		Config: config,
+		nc:     nc,
+	}
 
 	js, err := nc.JetStream()
 	if err != nil {
-		nc.Close()
+		_ = client.Close()
 		return nil, fmt.Errorf("failed to create JetStream context: %w", err)
 	}
+	client.js = js
 
-	return &Client{
-		Config: config,
-		nc:     nc,
-		js:     js,
-	}, nil
+	markConnected(config, nc)
+
+	healthCtx, healthCancel := context.WithCancel(context.Background())
+	client.healthCancel = healthCancel
+	startHealthCheck(healthCtx, nc, config)
+
+	return client, nil
 }
 
 // Fetch pulls a limited number of messages from a stream using PullSubscribe.
@@ -96,15 +108,26 @@ func (c *Client) PullSubscribe(subject, consumerID string, opts ...SubscribeOpti
 
 // Close gracefully shuts down the NATS connection and waits for pending async publishes to complete.
 func (c *Client) Close() error {
-	// Wait for all async publishes to finish
-	<-c.js.PublishAsyncComplete()
-
-	if err := c.nc.Flush(); err != nil {
-		return errors.Wrap(err, "nc.Flush")
+	if c == nil {
+		return nil
 	}
 
-	if !c.nc.IsClosed() {
-		c.nc.Close()
+	if c.healthCancel != nil {
+		c.healthCancel()
+		c.healthCancel = nil
+	}
+
+	if c.js != nil {
+		<-c.js.PublishAsyncComplete()
+	}
+
+	if c.nc != nil {
+		if err := c.nc.Flush(); err != nil {
+			return errors.Wrap(err, "nc.Flush")
+		}
+		if !c.nc.IsClosed() {
+			c.nc.Close()
+		}
 	}
 
 	return nil
@@ -114,12 +137,10 @@ func (c *Client) Close() error {
 func MessageAttributes(msg *nats.Msg) []attribute.KeyValue {
 	var header, meta attribute.KeyValue
 
-	// Marshal header (non-critical, ignore errors)
 	if hd, err := json.Marshal(msg.Header); err == nil {
 		header = attribute.Key("nats.message.header").String(string(hd))
 	}
 
-	// Marshal metadata if available
 	if metadata, err := msg.Metadata(); err == nil {
 		if md, jsonErr := json.Marshal(metadata); jsonErr == nil {
 			meta = attribute.Key("nats.message.metadata").String(string(md))
@@ -135,7 +156,6 @@ func MessageAttributes(msg *nats.Msg) []attribute.KeyValue {
 	}
 }
 
-// logDebugNatsConnection logs detailed connection information for debugging.
 func logDebugNatsConnection(c *nats.Conn, msg string) {
 	if c == nil || !c.IsConnected() || c.IsClosed() || c.Status() == nats.CLOSED {
 		slog.Error("no active nats connection")
@@ -158,7 +178,6 @@ func logDebugNatsConnection(c *nats.Conn, msg string) {
 	log.Info(msg)
 }
 
-// setDebugHandlers attaches debug callbacks to the NATS options when debug mode is enabled.
 func setDebugHandlers(options *nats.Options, debug bool) {
 	if options == nil {
 		slog.Error("no nats options provided")

@@ -159,11 +159,11 @@ func (c *Client) CreateStream(name string, options ...StreamOption) error {
 	}
 
 	if config.Name == "" {
-		return errors.New("stream name cannot be empty")
+		return ErrEmptyStreamName
 	}
 
 	if len(config.Subjects) == 0 {
-		return errors.New("at least one subject must be specified")
+		return ErrEmptySubjects
 	}
 
 	// Ensure subjects are prefixed with stream name (common best practice for namespacing)

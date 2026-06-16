@@ -88,14 +88,53 @@ func NewConfig(servers []string, consumerID string, options ...OptionSetter) *Co
 		option(config)
 	}
 
-	// Set defaults for health checking
-	if config.health.checker != nil && config.health.name == "" {
-		config.health.name = defaultName
-	}
-
-	if config.health.intervalCheck <= 0 {
-		config.health.intervalCheck = defaultIntervalCheck
-	}
-
+	config.applyDefaults()
 	return config
+}
+
+func (c *Config) applyDefaults() {
+	if c == nil {
+		return
+	}
+	if c.health.checker != nil && c.health.name == "" {
+		c.health.name = defaultName
+	}
+	if c.health.intervalCheck <= 0 {
+		c.health.intervalCheck = defaultIntervalCheck
+	}
+}
+
+// Validate checks whether the configuration can be used to create a client.
+func (c *Config) Validate() error {
+	if c == nil {
+		return ErrNilConfig
+	}
+	if len(c.servers) == 0 {
+		return ErrEmptyServers
+	}
+	return nil
+}
+
+// Servers returns configured NATS server URLs.
+func (c *Config) Servers() []string {
+	if c == nil {
+		return nil
+	}
+	return c.servers
+}
+
+// ConsumerID returns the default consumer ID.
+func (c *Config) ConsumerID() string {
+	if c == nil {
+		return ""
+	}
+	return c.consumerID
+}
+
+// HealthCheckInterval returns the configured background health-check interval.
+func (c *Config) HealthCheckInterval() time.Duration {
+	if c == nil || c.health.intervalCheck <= 0 {
+		return defaultIntervalCheck
+	}
+	return c.health.intervalCheck
 }

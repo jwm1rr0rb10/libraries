@@ -54,14 +54,11 @@ func (c *Client) SubscribeSync(
 	}
 
 	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		default:
-		}
-
 		msg, nextMsgErr := sub.NextMsgWithContext(ctx)
 		if nextMsgErr != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
 			return errors.Wrap(nextMsgErr, "NextMsgWithContext")
 		}
 
