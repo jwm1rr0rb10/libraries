@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"math/rand"
+	"math/rand/v2"
 	"net"
 	"net/url"
 	"time"
@@ -14,12 +14,16 @@ import (
 )
 
 const (
-	defaultMaxConnections = 50
-	defaultMinConnections = 10
-	defaultMaxRetryDelay  = 30 * time.Second
-	defaultConnLifetime   = time.Hour
-	baseRetryDelay        = 100 * time.Millisecond
-	jitterFactor          = 0.2
+	defaultMaxConnections  = 50
+	defaultMinConnections  = 10
+	defaultMaxRetryDelay   = 30 * time.Second
+	defaultConnLifetime    = time.Hour
+	defaultMaxAttempts     = 5
+	defaultIntervalCheck   = 10 * time.Second
+	defaultHealthCheckName = "postgresql"
+	baseRetryDelay         = 100 * time.Millisecond
+	jitterFactor           = 0.2
+	pingTimeout            = 2 * time.Second
 )
 
 // HealthChecker defines an interface for dependency health reporting.
@@ -120,12 +124,71 @@ func NewConfig(dsn string, options ...Option) (*Config, error) {
 		o(config)
 	}
 
+	config.applyDefaults()
+
 	// Apply pool settings to pgx config
 	config.pgxConfig.MaxConns = config.poolSettings.maxConns
 	config.pgxConfig.MinConns = config.poolSettings.minConns
 	config.pgxConfig.MaxConnLifetime = config.poolSettings.maxConnLifetime
 
 	return config, nil
+}
+
+func (c *Config) applyDefaults() {
+	if c == nil {
+		return
+	}
+	if c.maxAttempts <= 0 {
+		c.maxAttempts = defaultMaxAttempts
+	}
+	if c.maxDelay <= 0 {
+		c.maxDelay = defaultMaxRetryDelay
+	}
+	if c.poolSettings.maxConns <= 0 {
+		c.poolSettings.maxConns = defaultMaxConnections
+	}
+	if c.poolSettings.minConns < 0 {
+		c.poolSettings.minConns = defaultMinConnections
+	}
+	if c.poolSettings.maxConnLifetime <= 0 {
+		c.poolSettings.maxConnLifetime = defaultConnLifetime
+	}
+	if c.health.checker != nil && c.health.name == "" {
+		c.health.name = defaultHealthCheckName
+	}
+	if c.health.intervalCheck <= 0 {
+		c.health.intervalCheck = defaultIntervalCheck
+	}
+}
+
+// Validate checks whether the configuration can be used to create a client.
+func (c *Config) Validate() error {
+	if c == nil {
+		return ErrNilConfig
+	}
+	if c.dsn == "" {
+		return ErrEmptyDSN
+	}
+	if c.pgxConfig == nil {
+		return ErrInvalidConfig
+	}
+	return nil
+}
+
+// DSN returns the configured connection string.
+func (c *Config) DSN() string {
+	if c == nil {
+		return ""
+	}
+	return c.dsn
+}
+
+// HealthCheckInterval returns the configured background health-check interval.
+func (c *Config) HealthCheckInterval() time.Duration {
+	if c == nil || c.health.intervalCheck <= 0 {
+		return defaultIntervalCheck
+	}
+	return c.health.intervalCheck
 }
 
 // Client represents a thread-safe PostgreSQL connection pool.
@@ -138,8 +201,14 @@ type Client struct {
 // NewClient creates a new PostgreSQL connection pool with highload optimizations,
 // retry logic and health monitoring.
 func NewClient(ctx context.Context, cfg *Config) (*Client, error) {
-	// Create isolated random generator for retries
-	r := rand.New(rand.NewSource(time.Now().UnixNano()))
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	r := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg.pgxConfig)
 	if err != nil {
@@ -164,17 +233,13 @@ func NewClient(ctx context.Context, cfg *Config) (*Client, error) {
 		cancelHealth:  cancel,
 	}
 
-	// Initialize generic HealthChecker if configured
 	if cfg.health.checker != nil {
-		if err := client.startHealthChecks(healthCtx, cfg); err != nil {
-			cancel()
-			pool.Close()
-			return nil, fmt.Errorf("healthcheck init failed: %w", err)
-		}
+		client.startHealthChecks(healthCtx, cfg)
 	}
 
-	// Always start metrics-based availability check (fixes dead code bug)
-	if err := checkPostgresAvailability(healthCtx, pool, cfg); err != nil {
+	markPostgresAvailable(cfg, true)
+
+	if err := startPostgresAvailabilityCheck(healthCtx, pool, cfg); err != nil {
 		cancel()
 		pool.Close()
 		return nil, fmt.Errorf("metrics availability check init failed: %w", err)
@@ -183,14 +248,9 @@ func NewClient(ctx context.Context, cfg *Config) (*Client, error) {
 	return client, nil
 }
 
-// startHealthChecks initiates background health monitoring.
-func (c *Client) startHealthChecks(ctx context.Context, cfg *Config) error {
-	if cfg.health.intervalCheck == 0 {
-		return fmt.Errorf("health check interval not configured")
-	}
-
+func (c *Client) startHealthChecks(ctx context.Context, cfg *Config) {
 	go func() {
-		ticker := time.NewTicker(cfg.health.intervalCheck)
+		ticker := time.NewTicker(cfg.HealthCheckInterval())
 		defer ticker.Stop()
 
 		for {
@@ -199,7 +259,10 @@ func (c *Client) startHealthChecks(ctx context.Context, cfg *Config) error {
 				c.healthChecker.SetStatus(cfg.health.name, false, "health checks stopped")
 				return
 			case <-ticker.C:
-				err := c.Ping(ctx)
+				pingCtx, cancel := context.WithTimeout(ctx, pingTimeout)
+				err := c.Ping(pingCtx)
+				cancel()
+
 				status := err == nil
 				details := "connection healthy"
 				if !status {
@@ -209,8 +272,6 @@ func (c *Client) startHealthChecks(ctx context.Context, cfg *Config) error {
 			}
 		}
 	}()
-
-	return nil
 }
 
 // DoWithAttempts implements advanced retry logic with exponential backoff and jitter.
@@ -269,7 +330,7 @@ type DSNConfig struct {
 func (c *DSNConfig) ToPostgresDSN() string {
 	u := &url.URL{
 		Scheme: "postgres",
-		User:   url.UserPassword(url.QueryEscape(c.Username), url.QueryEscape(c.Password)),
+		User:   url.UserPassword(c.Username, c.Password),
 		Host:   net.JoinHostPort(c.Host, c.Port),
 		Path:   "/" + c.Database,
 	}

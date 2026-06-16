@@ -3,18 +3,15 @@ package psql
 import (
 	"context"
 	"fmt"
-	"log"
 	"net/url"
 	"strings"
 	"time"
 
-	"github.com/jwm1rr0rb10/libraries/backend/golang/metrics"
-
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jwm1rr0rb10/libraries/backend/golang/metrics"
 )
 
 var (
-	// postgresAvailability tracks connection health status.
 	postgresAvailability = metrics.NewGaugeVec(
 		metrics.GaugeOpts{
 			Name: "postgres_availability",
@@ -24,48 +21,56 @@ var (
 	)
 )
 
-// checkPostgresAvailability starts background health checks with exponential
-// backoff and exposes Prometheus-style metrics.
-func checkPostgresAvailability(ctx context.Context, pool *pgxpool.Pool, cfg *Config) error {
-	u, err := url.Parse(cfg.dsn)
+func parseDSNLabels(dsn string) (host, database string, err error) {
+	u, err := url.Parse(dsn)
 	if err != nil {
-		return fmt.Errorf("dsn parse error: %w", err)
+		return "", "", fmt.Errorf("dsn parse error: %w", err)
+	}
+	return u.Hostname(), strings.TrimPrefix(u.Path, "/"), nil
+}
+
+func markPostgresAvailable(cfg *Config, available bool) {
+	host, database, err := parseDSNLabels(cfg.dsn)
+	if err != nil {
+		return
 	}
 
-	host := u.Hostname()
-	database := strings.TrimPrefix(u.Path, "/")
-
-	// Initialize metric with unhealthy state
+	if available {
+		postgresAvailability.WithLabelValues(host, database).Set(1)
+		return
+	}
 	postgresAvailability.WithLabelValues(host, database).Set(0)
+}
+
+func startPostgresAvailabilityCheck(ctx context.Context, pool *pgxpool.Pool, cfg *Config) error {
+	host, database, err := parseDSNLabels(cfg.dsn)
+	if err != nil {
+		return err
+	}
 
 	go func() {
-		retryDelay := time.Second
-		const maxRetryDelay = 30 * time.Second
+		ticker := time.NewTicker(cfg.HealthCheckInterval())
+		defer ticker.Stop()
 
 		for {
 			select {
 			case <-ctx.Done():
+				postgresAvailability.WithLabelValues(host, database).Set(0)
 				return
-			default:
-				if err := pool.Ping(ctx); err != nil {
-					log.Printf("PostgreSQL ping failed (retry in %v): %v", retryDelay, err)
+
+			case <-ticker.C:
+				pingCtx, cancel := context.WithTimeout(ctx, pingTimeout)
+				err := pool.Ping(pingCtx)
+				cancel()
+
+				if err != nil {
 					postgresAvailability.WithLabelValues(host, database).Set(0)
-					retryDelay = minDuration(retryDelay*2, maxRetryDelay)
 				} else {
 					postgresAvailability.WithLabelValues(host, database).Set(1)
-					retryDelay = time.Second // Reset delay on success
 				}
-				time.Sleep(retryDelay)
 			}
 		}
 	}()
 
 	return nil
-}
-
-func minDuration(a, b time.Duration) time.Duration {
-	if a < b {
-		return a
-	}
-	return b
 }

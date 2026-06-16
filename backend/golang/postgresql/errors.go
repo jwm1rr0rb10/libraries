@@ -1,8 +1,17 @@
 package psql
 
-import "fmt"
+import (
+	"fmt"
 
-// ErrCommit wraps a transaction commit error with additional context.
+	"github.com/jwm1rr0rb10/libraries/backend/golang/errors"
+)
+
+var (
+	ErrNilConfig     = errors.New("postgresql config is nil")
+	ErrEmptyDSN      = errors.New("postgresql dsn is empty")
+	ErrInvalidConfig = errors.New("postgresql config is invalid")
+)
+
 func ErrCommit(err error) error {
 	if err == nil {
 		return nil
@@ -10,7 +19,6 @@ func ErrCommit(err error) error {
 	return fmt.Errorf("commit transaction: %w", err)
 }
 
-// ErrRollback wraps a transaction rollback error with additional context.
 func ErrRollback(err error) error {
 	if err == nil {
 		return nil
@@ -18,7 +26,6 @@ func ErrRollback(err error) error {
 	return fmt.Errorf("rollback transaction: %w", err)
 }
 
-// ErrCreateTx wraps a transaction creation error with additional context.
 func ErrCreateTx(err error) error {
 	if err == nil {
 		return nil
@@ -26,7 +33,6 @@ func ErrCreateTx(err error) error {
 	return fmt.Errorf("create transaction: %w", err)
 }
 
-// ErrCreateQuery wraps an SQL query creation/build error with additional context.
 func ErrCreateQuery(err error) error {
 	if err == nil {
 		return nil
@@ -34,7 +40,6 @@ func ErrCreateQuery(err error) error {
 	return fmt.Errorf("build SQL query: %w", err)
 }
 
-// ErrScan wraps a row scanning error with additional context.
 func ErrScan(err error) error {
 	if err == nil {
 		return nil
@@ -42,7 +47,6 @@ func ErrScan(err error) error {
 	return fmt.Errorf("scan row: %w", err)
 }
 
-// ErrDoQuery wraps a query execution error with additional context.
 func ErrDoQuery(err error) error {
 	if err == nil {
 		return nil
@@ -50,7 +54,6 @@ func ErrDoQuery(err error) error {
 	return fmt.Errorf("execute query: %w", err)
 }
 
-// ErrTimeout wraps database operation timeout errors.
 func ErrTimeout(err error) error {
 	if err == nil {
 		return nil
@@ -58,7 +61,6 @@ func ErrTimeout(err error) error {
 	return fmt.Errorf("db operation timeout: %w", err)
 }
 
-// ErrOverload wraps database overload errors (e.g. too many connections).
 func ErrOverload(err error) error {
 	if err == nil {
 		return nil
