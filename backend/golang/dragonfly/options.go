@@ -1,6 +1,7 @@
 package dragonfly
 
 import (
+	"crypto/tls"
 	"time"
 
 	"github.com/sony/gobreaker"
@@ -24,7 +25,8 @@ func WithTimeoutConfig(dial, read, write time.Duration) Options {
 	}
 }
 
-// WithPoolConfig configures connection pool settings.
+// WithPoolConfig configures the connection pool.
+// DragonflyDB is multi-threaded and benefits from larger pools than single-threaded Redis.
 func WithPoolConfig(size, minIdle int) Options {
 	return func(cfg *Config) {
 		if size > 0 {
@@ -36,7 +38,22 @@ func WithPoolConfig(size, minIdle int) Options {
 	}
 }
 
-// WithCircuitBreaker configures the circuit breaker.
+// WithProtocol sets the RESP protocol version (2 or 3). Default is RESP3.
+func WithProtocol(version int) Options {
+	return func(cfg *Config) {
+		cfg.protocol = version
+	}
+}
+
+// WithTLSConfig sets a custom TLS configuration for DragonflyDB connections.
+// When set, it takes precedence over the boolean isTLS flag from NewConfig.
+func WithTLSConfig(tlsConfig *tls.Config) Options {
+	return func(cfg *Config) {
+		cfg.tlsConfig = tlsConfig
+	}
+}
+
+// WithCircuitBreaker configures the circuit breaker applied to all commands.
 func WithCircuitBreaker(settings gobreaker.Settings) Options {
 	return func(cfg *Config) {
 		cfg.breakerConfig = settings
@@ -60,9 +77,8 @@ func WithHealthChecker(name string, hc HealthChecker) Options {
 	}
 }
 
-// WithEnableCommandLogging enables detailed command logging (for debugging only!).
-// WARNING: This has significant performance impact in high-throughput environments.
-// Default = false (changed from the original noisy behaviour).
+// WithEnableCommandLogging enables per-command debug logging.
+// Avoid in high-throughput production paths.
 func WithEnableCommandLogging(enabled bool) Options {
 	return func(cfg *Config) {
 		cfg.enableCommandLogging = enabled

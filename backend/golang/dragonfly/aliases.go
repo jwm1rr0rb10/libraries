@@ -1,42 +1,37 @@
 package dragonfly
 
-import (
-	"github.com/redis/go-redis/v9"
-)
+import "github.com/redis/go-redis/v9"
 
-// Common DragonflyDB / Redis error and command result types.
-// Aliases decouple our public API from the underlying go-redis/v9 implementation.
-// This makes it easier to swap the underlying engine in the future without breaking callers.
-// Since DragonflyDB is fully Redis-protocol compatible, these aliases work perfectly.
+// Nil is returned when a key or member does not exist.
+const Nil = redis.Nil
 
-const (
-	Nil = redis.Nil // Special error returned when key does not exist
-)
-
-// Command result wrappers (type aliases) for full backward compatibility
-// while providing a clean abstraction layer.
+// Public command and data types.
+// Callers should import only dragonfly — not go-redis directly.
 type (
-	// StringCmd represents string value command result
-	StringCmd = redis.StringCmd
-
-	// StatusCmd represents status response command (e.g. "OK")
-	StatusCmd = redis.StatusCmd
-
-	// IntCmd represents integer result command
-	IntCmd = redis.IntCmd
-
-	// BoolCmd represents boolean result command
-	BoolCmd = redis.BoolCmd
-
-	// FloatCmd represents floating-point number result
-	FloatCmd = redis.FloatCmd
-
-	// StringSliceCmd represents string slice result
-	StringSliceCmd = redis.StringSliceCmd
-
-	// ZSliceCmd represents sorted set entry slice result
-	ZSliceCmd = redis.ZSliceCmd
-
-	// ScanCmd represents SCAN command result
-	ScanCmd = redis.ScanCmd
+	StringCmd              = redis.StringCmd
+	StatusCmd              = redis.StatusCmd
+	IntCmd                 = redis.IntCmd
+	BoolCmd                = redis.BoolCmd
+	FloatCmd               = redis.FloatCmd
+	StringSliceCmd         = redis.StringSliceCmd
+	ZSliceCmd              = redis.ZSliceCmd
+	ScanCmd                = redis.ScanCmd
+	Cmder                  = redis.Cmder
+	Pipeliner              = redis.Pipeliner
+	Z                      = redis.Z
+	ZStore                 = redis.ZStore
+	GeoLocation            = redis.GeoLocation
+	GeoRadiusQuery         = redis.GeoRadiusQuery
+	GeoSearchQuery         = redis.GeoSearchQuery
+	GeoSearchLocationQuery = redis.GeoSearchLocationQuery
+	XAddArgs               = redis.XAddArgs
+	XReadArgs              = redis.XReadArgs
+	XReadGroupArgs         = redis.XReadGroupArgs
+	XPendingExtArgs        = redis.XPendingExtArgs
+	XClaimArgs             = redis.XClaimArgs
+	XAutoClaimArgs         = redis.XAutoClaimArgs
+	XInfoConsumer          = redis.XInfoConsumer
+	XInfoGroup             = redis.XInfoGroup
+	XInfoStream            = redis.XInfoStream
+	XInfoStreamFull        = redis.XInfoStreamFull
 )

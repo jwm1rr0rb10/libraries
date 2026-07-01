@@ -5,37 +5,28 @@ import (
 	"crypto/tls"
 	"fmt"
 	"log/slog"
-	"net"
-	"time"
 
 	"github.com/cenkalti/backoff/v5"
 	"github.com/redis/go-redis/v9"
 	"github.com/sony/gobreaker"
 )
 
-// Client wraps *redis.Client with production-grade features:
-//   - Circuit breaker (initial connection + manual use)
-//   - Background health checks + Prometheus metrics
-//   - Optional structured command logging
+// Client is a production-ready DragonflyDB client.
 //
-// DragonflyDB is a high-performance, Redis-compatible in-memory database.
-// This client works seamlessly with DragonflyDB (and Redis) thanks to full protocol compatibility.
-// DragonflyDB often provides significantly higher throughput on multi-core systems
-// compared to traditional Redis, making it excellent for high-frequency trading,
-// market data ingestion, order books, and other high-concurrency workloads.
+// DragonflyDB is a multi-threaded, Redis-protocol-compatible in-memory datastore.
+// go-redis/v9 is used as the wire protocol driver (officially supported by DragonflyDB),
+// while this package adds Dragonfly-tuned pooling, circuit breaking, health checks,
+// and Prometheus metrics on top.
+//
+// All standard datastore methods are available via embedding (Get, ZAdd, Pipeline, etc.).
 type Client struct {
 	*redis.Client
 	breaker      *gobreaker.CircuitBreaker
-	cmdLogger    redis.Hook
 	healthCancel context.CancelFunc
+	cfg          *Config
 }
 
-// NewClient creates a robust, production-ready DragonflyDB client.
-// All public methods from go-redis/v9 are available via embedding.
-//
-// DragonflyDB is fully compatible with the Redis protocol, so this client works out of the box.
-// For maximum performance on modern hardware (many cores), DragonflyDB is often superior
-// to Redis for high-throughput scenarios like HFT, real-time analytics, and caching.
+// NewClient creates and connects a DragonflyDB client.
 func NewClient(ctx context.Context, cfg *Config) (*Client, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
@@ -53,9 +44,12 @@ func NewClient(ctx context.Context, cfg *Config) (*Client, error) {
 		WriteTimeout: cfg.writeTimeout,
 		PoolSize:     cfg.poolSize,
 		MinIdleConns: cfg.minIdleConns,
+		Protocol:     cfg.protocol,
 	}
 
-	if cfg.isTLS {
+	if cfg.tlsConfig != nil {
+		options.TLSConfig = cfg.tlsConfig
+	} else if cfg.isTLS {
 		options.TLSConfig = &tls.Config{
 			MinVersion: tls.VersionTLS12,
 		}
@@ -64,30 +58,29 @@ func NewClient(ctx context.Context, cfg *Config) (*Client, error) {
 	baseClient := redis.NewClient(options)
 	cl := &Client{
 		Client: baseClient,
+		cfg:    cfg,
 	}
 
-	// Optional structured command logging (only if explicitly enabled)
-	if cfg.enableCommandLogging {
-		cl.cmdLogger = createCommandLoggerHook()
-		baseClient.AddHook(cl.cmdLogger)
-	}
-
-	// Circuit breaker with sensible defaults
 	if cfg.breakerConfig.Name == "" {
 		cfg.breakerConfig.Name = fmt.Sprintf("%s-%s", defaultName, cfg.address)
 	}
 	cl.breaker = gobreaker.NewCircuitBreaker(cfg.breakerConfig)
+	baseClient.AddHook(&breakerHook{breaker: cl.breaker})
 
-	// Initial connection with exponential backoff + circuit breaker
-	if err := cl.connectWithRetry(ctx, cfg); err != nil {
+	if cfg.enableCommandLogging {
+		baseClient.AddHook(&loggingHook{})
+	}
+
+	if err := cl.connectWithRetry(ctx); err != nil {
 		_ = cl.Close()
 		return nil, fmt.Errorf("failed to connect to DragonflyDB %s: %w", cfg.address, err)
 	}
 
-	slog.Info("DragonflyDB client connected successfully",
+	slog.Info("DragonflyDB client connected",
 		"address", cfg.address,
 		"db", cfg.db,
-		"pool_size", cfg.poolSize)
+		"pool_size", cfg.poolSize,
+		"protocol", cfg.protocol)
 
 	markConnected(cfg)
 
@@ -98,12 +91,19 @@ func NewClient(ctx context.Context, cfg *Config) (*Client, error) {
 	return cl, nil
 }
 
-// connectWithRetry performs the initial Ping with retry logic (backoff/v5 compatible).
-func (c *Client) connectWithRetry(ctx context.Context, cfg *Config) error {
+// CircuitBreaker returns the client's circuit breaker for advanced/manual use.
+func (c *Client) CircuitBreaker() *gobreaker.CircuitBreaker {
+	if c == nil {
+		return nil
+	}
+	return c.breaker
+}
+
+func (c *Client) connectWithRetry(ctx context.Context) error {
 	b := backoff.NewExponentialBackOff()
 
 	operation := func() (any, error) {
-		_, err := c.breaker.Execute(func() (interface{}, error) {
+		_, err := c.breaker.Execute(func() (any, error) {
 			return nil, c.Ping(ctx).Err()
 		})
 		return nil, err
@@ -111,68 +111,33 @@ func (c *Client) connectWithRetry(ctx context.Context, cfg *Config) error {
 
 	_, err := backoff.Retry(ctx, operation,
 		backoff.WithBackOff(b),
-		backoff.WithMaxElapsedTime(cfg.connectRetryMaxElapsed),
+		backoff.WithMaxElapsedTime(c.cfg.connectRetryMaxElapsed),
 	)
 	return err
 }
 
-// Close gracefully shuts down the client and stops background health checks.
+// Close stops health checks, marks the instance unavailable, and closes the connection pool.
 func (c *Client) Close() error {
+	if c == nil {
+		return nil
+	}
+
 	if c.healthCancel != nil {
 		c.healthCancel()
 		c.healthCancel = nil
 	}
-	if c.breaker != nil {
-		c.breaker = nil
+
+	if c.cfg != nil {
+		markDisconnected(c.cfg)
+		c.cfg = nil
 	}
+
+	c.breaker = nil
+
 	if c.Client == nil {
 		return nil
 	}
-	return c.Client.Close()
-}
-
-// createCommandLoggerHook returns a hook that logs at DEBUG (success) or WARN (error).
-func createCommandLoggerHook() redis.Hook {
-	return &loggingHook{}
-}
-
-type loggingHook struct{}
-
-func (h *loggingHook) DialHook(next redis.DialHook) redis.DialHook {
-	return func(ctx context.Context, network, addr string) (net.Conn, error) {
-		slog.Debug("DragonflyDB dial", "network", network, "addr", addr)
-		return next(ctx, network, addr)
-	}
-}
-
-func (h *loggingHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
-	return func(ctx context.Context, cmd redis.Cmder) error {
-		start := time.Now()
-		err := next(ctx, cmd)
-		dur := time.Since(start)
-
-		if err != nil {
-			slog.Warn("DragonflyDB command failed",
-				"cmd", cmd.Name(),
-				"duration", dur,
-				"error", err)
-		} else {
-			slog.Debug("DragonflyDB command",
-				"cmd", cmd.Name(),
-				"duration", dur)
-		}
-		return err
-	}
-}
-
-func (h *loggingHook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
-	return func(ctx context.Context, cmds []redis.Cmder) error {
-		start := time.Now()
-		err := next(ctx, cmds)
-		slog.Debug("DragonflyDB pipeline completed",
-			"commands", len(cmds),
-			"duration", time.Since(start),
-			"error", err)
-		return err
-	}
+	err := c.Client.Close()
+	c.Client = nil
+	return err
 }

@@ -1,55 +1,43 @@
 # DragonflyDB Client – Production-Grade Go Library
 
-**A robust, observable, and production-ready client for DragonflyDB** built on top of `github.com/redis/go-redis/v9`.
+**A robust, observable, and production-ready client for DragonflyDB.**
 
-DragonflyDB is a high-performance, Redis-compatible in-memory database designed for modern multi-core hardware. It often delivers **5-25x higher throughput** than Redis on the same hardware while using less memory.
+DragonflyDB is a multi-threaded, Redis-protocol-compatible in-memory datastore. This library uses [go-redis/v9](https://github.com/redis/go-redis) as the wire driver (officially supported by DragonflyDB) and adds Dragonfly-tuned pooling, circuit breaking on every command, health checks, Prometheus metrics, and structured logging.
 
-This library brings all the production features you love from the Redis client (circuit breaker, health checks, Prometheus metrics, structured logging, exponential backoff) to DragonflyDB.
-
-Perfect for **High-Frequency Trading (HFT)**, real-time market data, order books, caching, and high-concurrency workloads.
+Perfect for **high-frequency trading**, real-time market data, order books, caching, and high-concurrency workloads.
 
 ---
 
-## ✨ Why DragonflyDB + This Client?
+## Why DragonflyDB + This Client?
 
-- **Multi-threaded architecture** — utilizes all CPU cores (unlike single-threaded Redis)
+- **Multi-threaded architecture** — utilizes all CPU cores
 - **Higher throughput & lower latency** on modern hardware
 - **Lower memory usage** for the same workload
-- **Full Redis protocol compatibility** — drop-in replacement
-- **Excellent for HFT / Algo Trading**:
-    - Fast order book management (Sorted Sets)
-    - High-frequency market data ingestion
-    - Real-time signals and risk management
-    - Pub/Sub for low-latency event distribution
-
-This client is **100% API compatible** with the popular Redis client in this repository.
+- **RESP3 by default** — modern protocol, better type handling
+- **Large connection pool defaults** (100/20) — tuned for DragonflyDB concurrency
 
 ---
 
-## ✨ Features
+## Features
 
-- **Circuit Breaker** (`sony/gobreaker`) – protects against cascading failures
-- **Background Health Checks** – periodic Ping with Prometheus metrics
-- **Prometheus Observability** – `dragonfly_availability` + `dragonfly_ping_latency_seconds`
-- **External Health Checker** – easy integration with Kubernetes readiness/liveness probes
-- **Exponential Backoff** (`cenkalti/backoff/v5`) on initial connection
-- **Structured Logging** (`log/slog`) – debug and error levels only
-- **Optional Command Logging** – disabled by default (no log spam in production)
-- **TLS 1.2+ Support**
-- **Functional Options** pattern – clean and extensible configuration
-- **Full go-redis/v9 compatibility** – all methods available via embedding (`client.Get()`, `client.ZAdd()`, etc.)
-- **Clean error wrappers** – `ErrZAdd`, `ErrLPush`, etc. with "dragonfly:" prefix
-- **Type-safe command result aliases**
+- **Circuit Breaker** on all commands (`sony/gobreaker`)
+- **Background Health Checks** with Prometheus metrics
+- **External Health Checker** for Kubernetes probes
+- **Exponential Backoff** on initial connection
+- **Structured Logging** (`log/slog`) — command logging off by default
+- **TLS 1.2+** with optional custom `*tls.Config`
+- **Public type aliases** — import only `dragonfly`, not `go-redis`
+- **Clean error wrappers** with `dragonfly:` prefix
 
 ---
 
-## 📦 Installation
+## Installation
 
 ```bash
 go get github.com/jwm1rr0rb10/libraries/backend/golang/dragonfly
 ```
 
-## 🚀 Quick Start
+## Quick Start
 
 ```go
 package main
@@ -66,15 +54,14 @@ import (
 func main() {
 	ctx := context.Background()
 
-	cfg := dragonfly.NewDragonflyConfig(
-		"dragonfly:6379",           // address (DragonflyDB or Redis)
-		"super-secret-password",    // password
-		0,                          // DB
-		false,                      // TLS
+	cfg := dragonfly.NewConfig(
+		"dragonfly:6379",
+		"super-secret-password",
+		0,
+		false,
 		dragonfly.WithTimeoutConfig(5*time.Second, 3*time.Second, 3*time.Second),
-		dragonfly.WithPoolConfig(100, 20),           // larger pool recommended for Dragonfly
+		dragonfly.WithPoolConfig(100, 20),
 		dragonfly.WithHealthCheckInterval(10*time.Second),
-		dragonfly.WithEnableCommandLogging(false),
 	)
 
 	client, err := dragonfly.NewClient(ctx, cfg)
@@ -84,7 +71,6 @@ func main() {
 	}
 	defer client.Close()
 
-	// Use exactly like go-redis/v9
 	pong, err := client.Ping(ctx).Result()
 	if err != nil {
 		slog.Error("DragonflyDB ping failed", "error", err)
@@ -92,146 +78,71 @@ func main() {
 	}
 	slog.Info("DragonflyDB connected", "pong", pong)
 
-	// Example: Order book style usage (great for HFT)
-	client.ZAdd(ctx, "orderbook:BTCUSDT:bids", redis.Z{Score: 65000.5, Member: "order-123"})
+	// Order book example (HFT)
+	client.ZAdd(ctx, "orderbook:BTCUSDT:bids", dragonfly.Z{Score: 65000.5, Member: "order-123"})
 }
 ```
 
 ---
 
-# DragonflyDB Client – Configuration & Usage
+## Configuration
 
-## 📋 Configuration
+Use `NewConfig` + functional options. `NewDragonflyConfig` is kept as a deprecated alias.
 
-Use `NewDragonflyConfig` + functional options.
-
-### Available Options (same as Redis client)
-
-| Option                                 | Description                                                               | Default                   |
-|:---------------------------------------|:--------------------------------------------------------------------------|:--------------------------|
-| `WithTimeoutConfig(dial, read, write)` | Connection timeouts                                                       | 5s / 3s / 3s              |
-| `WithPoolConfig(size, minIdle)`        | Connection pool (increase for Dragonfly high throughput)                  | 20 / 5                    |
-| `WithCircuitBreaker(settings)`         | Custom circuit breaker                                                    | sensible defaults         |
-| `WithHealthCheckInterval(interval)`    | Health check frequency                                                    | 15s                       |
-| `WithHealthChecker(name, checker)`     | External health reporter (K8s, etc.)                                      | —                         |
-| `WithEnableCommandLogging(enabled)`    | Detailed command logging (debug only)                                     | `false`                   |
-| `WithConnectRetryMaxElapsed(timeout)`  | Max time for initial connection retries                                   | 5s                        |
-
-> **Recommendation for HFT / high load**: Use larger `PoolSize` (50–200) because DragonflyDB handles high concurrency extremely well.
+| Option | Description | Default |
+|:-------|:------------|:--------|
+| `WithTimeoutConfig(dial, read, write)` | Connection timeouts | 5s / 3s / 3s |
+| `WithPoolConfig(size, minIdle)` | Connection pool | **100 / 20** |
+| `WithProtocol(version)` | RESP protocol (2 or 3) | **3** |
+| `WithTLSConfig(*tls.Config)` | Custom TLS config | — |
+| `WithCircuitBreaker(settings)` | Circuit breaker for all commands | sensible defaults |
+| `WithHealthCheckInterval(interval)` | Health check frequency | 15s |
+| `WithHealthChecker(name, checker)` | External health reporter | — |
+| `WithEnableCommandLogging(enabled)` | Per-command debug logging | `false` |
+| `WithConnectRetryMaxElapsed(timeout)` | Max initial connect retry time | 5s |
 
 ---
 
-## 🩺 Health Checks & Metrics
-
-Metrics are exposed automatically:
+## Metrics
 
 - `dragonfly_availability{address,db}` — gauge (1 = healthy, 0 = down)
-- `dragonfly_ping_latency_seconds{address,db}` — histogram
+- `dragonfly_ping_latency_seconds{address,db}` — histogram (successful pings only)
 
-External health checker supported via `dragonfly.HealthChecker` interface (perfect for Kubernetes).
-
----
-
-## 🔄 Circuit Breaker
-
-Uses `sony/gobreaker`. Applied on initial connection. You can also access it manually if needed.
+Metrics are set to `0` on `Close()`.
 
 ---
 
-## 📝 Logging
+## Circuit Breaker
 
-- Uses Go 1.21+ `log/slog`
-- Production safe by default
-- Health check errors are throttled
-- Panics in background goroutines are recovered
-
-Enable verbose command logging only for debugging:
+Applied to **every command and pipeline** via a go-redis hook, not only during initial connect.
 
 ```go
-dragonfly.WithEnableCommandLogging(true)
+breaker := client.CircuitBreaker() // manual access
 ```
 
 ---
 
-## ❌ Error Handling
+## Error Handling
 
 ```go
 dragonfly.ErrZAdd(err)
-dragonfly.ErrZRange(err)
-dragonfly.ErrLPush(err)
-dragonfly.ErrRPush(err)
-dragonfly.ErrLPop(err)
-dragonfly.ErrSAdd(err)
 dragonfly.ErrCmd(err, "HGETALL")
 ```
 
-All errors use `%w` wrapping.
+All errors use `%w` wrapping. Use `errors.Is(err, dragonfly.Nil)` for missing keys.
 
 ---
 
-## ⏹️ Graceful Shutdown
+## Testing
 
-```go
-client, _ := dragonfly.NewClient(ctx, cfg)
-defer client.Close()
+```bash
+go test ./...
 ```
 
----
-
-## 🧪 Testing
-
-You can use **miniredis** (already in `go.mod`) or a real DragonflyDB / Redis instance for tests. The client is fully compatible.
+Tests use `miniredis` for fast local runs. For integration tests, point at a real DragonflyDB instance.
 
 ---
 
-## 📊 Example Prometheus Metrics
+## License
 
-```text
-# HELP dragonfly_availability DragonflyDB connection availability
-# TYPE dragonfly_availability gauge
-dragonfly_availability{address="dragonfly:6379",db="0"} 1
-
-# HELP dragonfly_ping_latency_seconds DragonflyDB ping latency distribution
-# TYPE dragonfly_ping_latency_seconds histogram
-```
-
----
-
-## 🔧 Advanced Usage
-
-### Custom Circuit Breaker
-
-```go
-cbSettings := gobreaker.Settings{
-	Name:          "my-dragonfly",
-	MaxRequests:   20,
-	Interval:      30 * time.Second,
-	Timeout:       5 * time.Second,
-	ReadyToTrip:   func(counts gobreaker.Counts) bool {
-		return counts.ConsecutiveFailures > 5
-	},
-}
-cfg := dragonfly.NewDragonflyConfig(..., dragonfly.WithCircuitBreaker(cbSettings))
-```
-
----
-
-## 📌 Compatibility
-
-- Go 1.21+
-- DragonflyDB (any recent version)
-- Redis (also works as drop-in)
-- go-redis/v9
-- All dependencies from the original Redis client in this org
-
----
-
-## 📄 License
-
-MIT License – © Raman Zaitsau [@jwm1rrr0rb10](https://github.com/jwm1rr0rb10)
-
----
-
-**Made with ❤️ for high-performance, high-availability trading systems and modern infrastructure.**
-
-DragonflyDB + this client = one of the best stacks for high-frequency trading and real-time systems in 2026.
+MIT License – © Raman Zaitsau [@jwm1rr0rb10](https://github.com/jwm1rr0rb10)
