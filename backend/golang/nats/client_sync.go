@@ -3,6 +3,7 @@ package nats
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/jwm1rr0rb10/libraries/backend/golang/errors"
 	"github.com/jwm1rr0rb10/libraries/backend/golang/tracing"
@@ -38,6 +39,7 @@ func (c *Client) PublishSync(ctx context.Context, subject string, data []byte, o
 
 // SubscribeSync starts a synchronous blocking consumer loop.
 // It blocks on NextMsgWithContext and respects the provided context for graceful shutdown.
+// It automatically handles message acknowledgement (Ack/Nak) and does not terminate the loop on handler errors.
 func (c *Client) SubscribeSync(
 	ctx context.Context,
 	subject, consumerID string,
@@ -57,35 +59,53 @@ func (c *Client) SubscribeSync(
 		msg, nextMsgErr := sub.NextMsgWithContext(ctx)
 		if nextMsgErr != nil {
 			if ctx.Err() != nil {
-				return nil
+				return nil // Graceful shutdown requested via context
+			}
+			// Пропускаем таймаут (если очередь пуста, просто продолжаем ждать)
+			if errors.Is(nextMsgErr, nats.ErrTimeout) {
+				continue
 			}
 			return errors.Wrap(nextMsgErr, "NextMsgWithContext")
 		}
-
-		var span trace.Span
-		ctx, span = tracing.Start(ctx, "SubscribeSync")
-		tracing.TraceValue(ctx, "subject", subject)
 
 		if msg.Header == nil {
 			msg.Header = make(nats.Header)
 		}
 
-		ctx = otel.GetTextMapPropagator().Extract(ctx, propagation.HeaderCarrier(msg.Header))
+		// Извлекаем родительский контекст ДО создания спана!
+		extractedCtx := otel.GetTextMapPropagator().Extract(ctx, propagation.HeaderCarrier(msg.Header))
+
+		var span trace.Span
+		// Стартуем спан от извлеченного контекста
+		extractedCtx, span = tracing.Start(extractedCtx, "SubscribeSync")
+		span.SetAttributes(MessageAttributes(msg)...)
 
 		mdTimestamp, mdConsumer := metricsMetadata(msg)
 
 		ObserveDeliveryTimeMs(msg.Subject, mdConsumer, mdTimestamp, false)
 		observer := ObserveProcessingTimeMs(msg.Subject, consumerID, false)
 
-		err = handler(ctx, msg)
-		if err != nil {
-			span.SetAttributes(MessageAttributes(msg)...)
-			span.End()
+		err = handler(extractedCtx, msg)
+		observer(&err)
 
-			return errors.Wrap(err, "process handler")
+		if err != nil {
+			// НЕ завершаем работу консьюмера при ошибке бизнес-логики!
+			slog.With("error", err.Error(), "subject", msg.Subject).Error("SubscribeSync: handler execution failed")
+
+			// Автоматический Nak (redelivery)
+			if nakErr := msg.Nak(); nakErr != nil {
+				slog.With("error", nakErr.Error()).Error("SubscribeSync: failed to Nak message")
+			}
+
+			span.RecordError(err)
+			span.End()
+			continue
 		}
 
-		observer(&err)
+		// Автоматический Ack при успехе
+		if ackErr := msg.Ack(); ackErr != nil {
+			slog.With("error", ackErr.Error()).Error("SubscribeSync: failed to Ack message")
+		}
 
 		span.End()
 	}

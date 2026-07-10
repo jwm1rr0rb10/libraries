@@ -44,6 +44,7 @@ func (c *Client) PublishAsync(ctx context.Context, subject string, data []byte, 
 
 // SubscribeAsync registers an asynchronous consumer using QueueSubscribe.
 // The handler is executed in the NATS callback thread.
+// It automatically handles message acknowledgement (Ack/Nak) based on the handler's return value.
 func (c *Client) SubscribeAsync(
 	ctx context.Context,
 	subject, consumerID string,
@@ -77,6 +78,8 @@ func (c *Client) SubscribeAsync(
 		}
 
 		hErr = handler(traceCtx, msg)
+		observer(&hErr)
+
 		if hErr != nil {
 			logging.WithAttrs(
 				traceCtx,
@@ -85,9 +88,18 @@ func (c *Client) SubscribeAsync(
 				logging.StringAttr("subject", msg.Subject),
 				logging.AnyAttr("header", msg.Header),
 			).Error("subscribe async handle error")
+
+			// Автоматический Nak при ошибке хендлера
+			if nakErr := msg.Nak(); nakErr != nil {
+				slog.With("error", nakErr.Error()).Error("SubscribeAsync: failed to Nak message")
+			}
+			return
 		}
 
-		observer(&hErr)
+		// Автоматический Ack при успехе
+		if ackErr := msg.Ack(); ackErr != nil {
+			slog.With("error", ackErr.Error()).Error("SubscribeAsync: failed to Ack message")
+		}
 	}, opts...)
 	if err != nil {
 		return fmt.Errorf("SubscribeAsync: %w", err)
